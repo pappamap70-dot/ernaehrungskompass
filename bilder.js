@@ -23,6 +23,17 @@ export function motiv(name) {
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="${g}" d="M0 0h100v100H0z"/><path fill="${e}" d="M0 0h17A17 17 0 0 1 0 17zM100 0v17A17 17 0 0 1 83 0zM0 100V83a17 17 0 0 1 17 17zM100 100H83a17 17 0 0 1 17-17z"/>${z}</svg>`;
 }
 
+// Karaffe: Das Wasser steigt mit, je Viertel des Trinkziels kommt eine Zutat dazu (Minze, Zitrone, Beeren, Zitrone am Rand).
+const scheibe = `<circle r="11" fill="${G}"/><circle r="8.5" fill="#fff6cf"/><path stroke="${G}" stroke-width="2" d="M-8 0H8M-4-7L4 7M4-7L-4 7"/>`;
+export const karaffe = () => `<svg viewBox="0 0 100 130" aria-hidden="true" class="karaffe"><defs><clipPath id="bauch"><path d="M37 10h28l-4 24c2 11 20 21 20 49 0 19-5 32-9 37H30c-4-5-9-18-9-37 0-28 18-38 20-49z"/></clipPath></defs>
+<path class="glas" d="M37 10h28l-4 24c2 11 20 21 20 49 0 19-5 32-9 37H30c-4-5-9-18-9-37 0-28 18-38 20-49z"/>
+<g clip-path="url(#bauch)"><path class="wasser" d="M-20 0q10-5 20 0t20 0 20 0 20 0 20 0 20 0 20 0V130H-20z"/></g>
+<g class="zutat"><g transform="translate(37 110)"><path fill="${L}" d="M0 0q2-11 13-9-1 10-13 9zM0 0q-9-7-3-14 8 5 3 14z"/></g></g>
+<g class="zutat"><g transform="translate(60 97)">${scheibe}</g></g>
+<g class="zutat"><g transform="translate(38 81)"><circle r="6" fill="${R}"/><circle cx="10" cy="-6" r="5" fill="${B}"/><circle cx="11" cy="5" r="4.500" fill="${R}"/></g></g>
+<path class="rand" d="M34 10h34M37 10l4 24c-2 11-20 21-20 49 0 19 5 32 9 37h42c4-5 9-18 9-37 0-28-18-38-20-49l4-24"/>
+<g class="zutat"><g transform="translate(68 13)">${scheibe}</g></g></svg>`;
+
 // Kompassrose mit einem Blatt je Tages-Haken, in der Mitte das Herz.
 const punkt = (r, grad) => { const a = (grad - 90) * Math.PI / 180; return (r * Math.cos(a)).toFixed(1) + " " + (r * Math.sin(a)).toFixed(1); };
 export function rose(an, { klein = false } = {}) {

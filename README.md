@@ -4,6 +4,7 @@ Ernährungs-App für das Handy: Wochenplan mit Rezepten und Snacks, Einkaufslist
 
 - **Daten:** Alle Einträge liegen in IndexedDB auf dem Gerät. Sichern und Übertragen über Einstellungen → Daten exportieren/importieren. Sicherungsdateien enthalten Gesundheitswerte und gehören nicht in dieses Repository.
 - **Fotoanalyse (freiwillig):** Schätzt Nährwerte aus einem Essensfoto über die Claude-API. Nur dafür geht das Foto an Anthropic. Den eigenen API-Schlüssel trägt man in den Einstellungen ein; er bleibt auf dem Gerät, steht nicht in der Sicherung und gehört nie in dieses Repository.
+- **Trinken:** Gläser mit einem Tipp eintragen, das Trinkziel steht in den Einstellungen. Erinnerungen laufen über den Kalender des Handys: Die App erstellt dafür eine ICS-Datei mit täglichen Terminen.
 - **Lokal starten:** `python -m http.server 8137 --bind 127.0.0.1`, dann `http://localhost:8137` öffnen.
 - **Update veröffentlichen:** In `version.js` die Nummer um 1 erhöhen und das Datum anpassen. Neue Dateien zusätzlich in die Liste in `sw.js` eintragen.
 - **Schriften:** Sansita und Asap von Omnibus-Type, SIL Open Font License 1.1 (siehe `schrift/`).

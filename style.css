@@ -139,3 +139,22 @@ dialog .bilanz{margin-top:22px}
 .teil .mitEinheit{width:106px;flex:none}.teil .mitEinheit input{font-size:1.1rem;padding-right:32px}.teil .zu{width:44px}
 dialog canvas{display:block;max-width:100%;max-height:42dvh;margin:auto}
 canvas.laeuft{animation:atmen 1.4s ease-in-out infinite alternate}@keyframes atmen{to{opacity:.45}}
+
+/* Trinken */
+.trinken{display:grid;grid-template-columns:104px 1fr;gap:12px 18px;align-items:center;margin-inline:0;padding:18px;background:var(--feld);border-block:2px solid var(--linie)}
+main.tagebuch>.trinken{margin-bottom:12px}
+.trinken h2{font-size:1.5rem;margin-bottom:4px}.stand{font-size:1.1rem;margin-bottom:4px}.stand b{font:700 2.1rem/1.1 Sansita,serif}
+.trinken>.zwei,.gefaesse,.glaeser,.trinken>.leise{grid-column:1/-1}
+.karaffe{display:block;width:100%;height:auto;overflow:visible}
+.glas{fill:var(--grund)}.rand{fill:none;stroke:var(--akzent);stroke-width:3.500;stroke-linecap:round;stroke-linejoin:round}
+.wasser{fill:#5f97ec;transform:translateY(130px);transition:transform .7s cubic-bezier(.3,1.4,.5,1)}
+.zutat{opacity:0;transform:translateY(-26px);transition:transform .6s .25s cubic-bezier(.3,1.4,.5,1),opacity .25s .25s}.zutat.da{opacity:1;transform:none}
+.feier{animation:wippen .5s .5s ease-in-out 2}@keyframes wippen{25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+.gefaesse{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.gefaesse button{min-height:64px;padding:6px 4px;background:var(--blau);border-color:var(--blau);color:#fff;line-height:1.25}
+.gefaesse b,.gefaesse small{display:block}.gefaesse small{font-size:.95rem;font-weight:400}
+.weg{border:0;padding:0;min-height:44px;font-weight:400;text-decoration:underline;text-underline-offset:4px}
+.trinken>.weg{grid-column:1/-1}
+.stunden{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.stunden button{padding:0}.stunden .an{background:var(--blau);border-color:var(--blau);color:#fff}
+.glaeser{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;text-align:center;font-size:.95rem;margin-top:6px}
+.glaeser span{display:flex;align-items:end;height:44px;width:30px;margin:0 auto 4px;border:solid var(--akzent);border-width:0 2px 2px;border-radius:0 0 6px 6px;overflow:hidden;background:var(--grund)}
+.glaeser i{width:100%;background:#5f97ec}.glaeser .voll{font-weight:700}.glaeser .voll i{background:var(--gruen)}
