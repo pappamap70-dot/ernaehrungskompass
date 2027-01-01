@@ -374,6 +374,7 @@ function einstellungen(v) {
     el("p", { className: "leise" }, e.sicherung ? "Letzte Sicherung: " + lang(e.sicherung) : "Noch keine Sicherung erstellt."),
     el("div", { className: "zwei" }, el("button", { className: "haupt", onclick: exportieren }, "Daten exportieren"), el("button", { onclick: () => datei.click() }, "Daten importieren")), datei,
     el("p", { className: "leise" }, "Die Datei ist nicht verschlüsselt und enthält dein Tagebuch und deine Messwerte, aber nicht den API-Schlüssel. Bewahre sie an einem sicheren Ort auf."),
+    el("button", { className: "breit", onclick: nachUpdateSuchen }, "Nach Update suchen"),
     el("p", { className: "version" }, `Ernährungskompass · Version ${HK_VERSION.nr} · ${HK_VERSION.datum}`, el("br"), "Ersetzt keine ärztliche Beratung."));
 }
 function trinkEinstellung() {
@@ -510,6 +511,14 @@ document.addEventListener("visibilitychange", () => {
   letzterTag = heute(); if (!$("#blatt").open) draw(true);
 });
 
+let suche = null; // sucht nach einer neuen Version, sobald der Service Worker bereit ist
+async function nachUpdateSuchen(e) {
+  const b = e.currentTarget; if (!suche) return melden("Updates sind in diesem Browser nicht möglich.");
+  b.disabled = true; b.textContent = "Wird gesucht …";
+  try { if (!await suche()) melden("Du hast die neueste Version."); else if (!$("#meldung button")) melden("Neue Version gefunden, sie wird geladen …"); }
+  catch { melden("Keine Verbindung. Bitte mit Internet noch einmal versuchen."); }
+  b.disabled = false; b.textContent = "Nach Update suchen";
+}
 async function start() {
   try {
     await speicher.oeffnen();
@@ -522,7 +531,10 @@ async function start() {
   if ("serviceWorker" in navigator) {
     let neu = false; const hatte = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (hatte && !neu) { neu = true; location.reload(); } });
-    const r = await navigator.serviceWorker.register("sw.js").catch(() => null); if (!r) return;
+    const r = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => null); if (!r) return;
+    // updateViaCache: Sonst kommt version.js bis zu 10 Minuten lang aus dem Browser-Cache und das Update bleibt unbemerkt.
+    suche = () => r.update().then(() => !!(r.installing || r.waiting));
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) suche().catch(() => {}); });
     const anbieten = () => r.waiting && navigator.serviceWorker.controller && melden("Eine neue Version ist da.", "Jetzt laden", () => r.waiting?.postMessage("aktualisieren"));
     anbieten(); r.addEventListener("updatefound", () => { const s = r.installing; s?.addEventListener("statechange", () => s.state == "installed" && anbieten()); });
   }
