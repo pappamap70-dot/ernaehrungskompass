@@ -1,5 +1,5 @@
-import { F, H, S, STD, SSTD, TAGE, MZ, CHK } from "./daten.js";
-import { motiv, rose, ikon, karaffe } from "./bilder.js";
+import { F, H, S, STD, SSTD, TAGE, CHK } from "./daten.js";
+import { ikon } from "./bilder.js";
 import * as speicher from "./speicher.js";
 import { NAEHR, FotoFehler, schluesselPruefen, verkleinern, analysieren, teilePruefen, summe } from "./foto.js";
 
@@ -19,6 +19,7 @@ const wochentag = d => (mittag(d).getDay() + 6) % 7;
 const kurz = d => mittag(d).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
 const lang = d => mittag(d).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 const zahl = n => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+const karte = (...k) => el("section", { className: "t" }, ...k);
 const kopie = x => JSON.parse(JSON.stringify(x));
 
 /* ---------- Zustand ---------- */
@@ -28,7 +29,7 @@ const leer = () => ({
   einst: { kcal: null, trinkziel: null, wecker: null, personen: 1, thema: "auto", sicherung: null }
 });
 let schluessel = null; // API-Schlüssel, bewusst getrennt von D: kommt nie in die Sicherung
-let D = leer(), tab = "Plan", tag = wochentag(heute()), dat = heute(), letzterTag = heute(), bereit = true;
+let D = leer(), tab = "Heute", tag = wochentag(heute()), dat = heute(), letzterTag = heute(), bereit = true;
 
 let meldeZeit;
 function melden(text, knopf, fn) {
@@ -60,7 +61,7 @@ function fragen(titel, text, ja, fn) {
 }
 function kopf(titel, unter, ...mehr) {
   $("#kopf").replaceChildren(el("div", { className: "innen" },
-    el("div", { className: "kopfzeile" }, el("div", {}, el("h1", {}, titel), unter ? el("p", {}, unter) : null),
+    el("div", { className: "kopfzeile" }, el("div", {}, el("h1", {}, titel), el("p", {}, unter)),
       el("button", { className: "rad" + (tab == "Einstellungen" ? " an" : ""), "aria-label": "Einstellungen", onclick: () => gehe("Einstellungen") }, svg(ikon("Einstellungen")))),
     ...mehr));
 }
@@ -74,33 +75,33 @@ const menge = (n, u) => zahl(n) + " " + (u == "Scheibe" && n != 1 ? "Scheiben" :
 const portionen = n => n + (n > 1 ? " Portionen" : " Portion");
 
 /* ---------- Plan ---------- */
+// Alle fünf Mahlzeiten eines Wochentags in der Reihenfolge des Tages. bis: Uhrzeit, bis zu der sie als nächste gilt.
+function plaetze(t) {
+  const p = D.plan, mahl = j => ({ titel: ["Frühstück", "Mittagessen", "Abendessen"][j], liste: j ? H : F, i: p.meals[t][j], setze: n => p.meals[t][j] = n });
+  const snack = j => ({ titel: "Snack am " + ["Vormittag", "Nachmittag"][j], liste: S, i: p.snacks[t][j], setze: n => p.snacks[t][j] = n });
+  return [{ ...mahl(0), bis: 10 }, { ...snack(0), bis: 11.5 }, { ...mahl(1), bis: 14 }, { ...snack(1), bis: 17 }, { ...mahl(2), bis: 21 }];
+}
+function rezeptBlatt(x) {
+  const r = x.liste[x.i];
+  blatt(r[0], el("div", { className: "rezept" }, el("p", { className: "leise" }, "Für " + portionen(D.einst.personen)),
+    el("ul", {}, ...r[1].split("|").map(zerlegen).map(z => el("li", {}, el("b", {}, menge(z.n * D.einst.personen, z.u)), el("span", {}, z.name)))), el("p", {}, r[2])));
+}
+function tauschBlatt(x) {
+  blatt(x.titel + " tauschen", el("div", { className: "wahl" }, ...x.liste.map((r, n) =>
+    el("button", { className: n == x.i ? "an" : "", "aria-pressed": n == x.i, onclick: () => { x.setze(n); save("plan"); $("#blatt").close(); draw(true); } }, el("span", {}, r[0]), n == x.i ? svg(ikon("Haken")) : null))));
+}
+const gericht = (x, titel = x.titel, klasse = "") => el("section", { className: "t gang " + klasse }, el("p", {}, titel), el("h2", {}, x.liste[x.i][0]),
+  el("div", { className: "reihe" }, el("button", { "aria-label": "Rezept: " + x.liste[x.i][0], onclick: () => rezeptBlatt(x) }, "Rezept"), el("button", { "aria-label": x.titel + " tauschen", onclick: () => tauschBlatt(x) }, "Tauschen")));
 function plan(v) {
-  const p = D.plan, ist = wochentag(heute());
+  const ist = wochentag(heute());
   kopf(TAGE[tag], tag == ist ? "Das gibt es heute" : "Das ist geplant",
     el("div", { className: "tage", role: "group", "aria-label": "Wochentag" }, ...TAGE.map((t, i) =>
       el("button", { className: (i == tag ? "an" : "") + (i == ist ? " ist" : ""), "aria-label": t + (i == ist ? ", heute" : ""), "aria-pressed": i == tag, onclick: () => { tag = i; draw(); } }, t.slice(0, 2)))));
-
-  const gang = (titel, liste, i, setze) => {
-    const r = liste[i];
-    return el("section", { className: "gang" },
-      svg(motiv(r[3]), "kachel"),
-      el("div", { className: "gangtext" }, el("h3", {}, titel), el("h2", {}, r[0]),
-        el("button", { className: "tausch", "aria-label": titel + " tauschen", onclick: () => blatt(titel + " tauschen", el("div", { className: "wahl" }, ...liste.map((x, n) =>
-          el("button", { className: n == i ? "an" : "", "aria-pressed": n == i, onclick: () => { setze(n); save("plan"); $("#blatt").close(); draw(true); } }, svg(motiv(x[3]), "mini"), el("span", {}, x[0]), n == i ? el("b", {}, "✓") : null)))) }, "Tauschen")),
-      el("details", {}, el("summary", {}, "Rezept"),
-        el("div", { className: "rezept" }, el("h4", {}, "Für " + portionen(D.einst.personen)),
-          el("ul", {}, ...r[1].split("|").map(zerlegen).map(z => el("li", {}, el("b", {}, menge(z.n * D.einst.personen, z.u)), el("span", {}, z.name)))),
-          el("p", {}, r[2]))));
-  };
-  v.append(fotoLeiste(heute()), trinken(heute()));
-  MZ.forEach((m, j) => v.append(gang(m, j ? H : F, p.meals[tag][j], n => p.meals[tag][j] = n)));
-  p.snacks[tag].forEach((i, j) => v.append(gang("Snack " + (j + 1), S, i, n => p.snacks[tag][j] = n)));
-
-  v.append(el("aside", { className: "regel" }, el("h2", {}, "So füllst du den Teller"),
-    el("div", { className: "anteile", "aria-hidden": "true" }, el("span"), el("span"), el("span")),
-    el("p", {}, "Die Hälfte Gemüse, ein Viertel Eiweiß, ein Viertel Vollkorn oder Kartoffeln. Würze mit Kräutern statt Salz und trinke vor allem Wasser."),
-    D.einst.kcal ? el("p", {}, "Dein Richtwert: ", el("b", {}, zahl(D.einst.kcal) + " kcal am Tag"), ", verteilt auf 3 Mahlzeiten und 2 Snacks.")
-      : el("button", { onclick: () => gehe("Einstellungen") }, "Kalorienrichtwert eintragen")));
+  v.append(...plaetze(tag).map(x => gericht(x)),
+    el("section", { className: "t sand regel" }, el("h2", {}, "So füllst du den Teller"),
+      el("p", {}, "Die Hälfte Gemüse, ein Viertel Eiweiß, ein Viertel Vollkorn oder Kartoffeln. Würze mit Kräutern statt Salz und trinke vor allem Wasser."),
+      D.einst.kcal ? el("p", {}, "Dein Richtwert: ", el("b", {}, zahl(D.einst.kcal) + " kcal am Tag"), ", verteilt auf 3 Mahlzeiten und 2 Snacks.")
+        : el("button", { onclick: () => gehe("Einstellungen") }, "Kalorienrichtwert eintragen")));
 }
 
 /* ---------- Einkauf ---------- */
@@ -124,57 +125,69 @@ function einkauf(v) {
   };
   const um = k => an => { p.haben = p.haben.filter(x => x != k); if (an) p.haben.push(k); save("plan"); zeige(); };
   kopf("Einkauf", "Ganze Woche, " + (D.einst.personen > 1 ? D.einst.personen + " Personen" : "1 Person"), el("div", { className: "korb" }, stand, balken));
-  v.append(el("div", { className: "liste" }, ...liste.map(z => haken([el("span", {}, z.name), el("b", {}, z.menge)], p.haben.includes(z.k), um(z.k)))));
+  v.append(karte(el("div", { className: "liste" }, ...liste.map(z => haken([el("span", {}, z.name), el("b", {}, z.menge)], p.haben.includes(z.k), um(z.k))))));
 
   const inp = el("input", { placeholder: "z. B. Spülmittel", maxLength: 80, "aria-label": "Eigener Artikel", enterKeyHint: "done" });
-  v.append(el("h2", { className: "zwischen" }, "Außerdem"),
+  v.append(karte(el("h2", {}, "Außerdem"),
     p.extra.length ? el("div", { className: "liste" }, ...p.extra.map(k => el("div", { className: "extra" }, haken([el("span", {}, k)], p.haben.includes("+" + k), um("+" + k)),
       el("button", { className: "zu", "aria-label": k + " entfernen", onclick: () => { p.extra = p.extra.filter(x => x != k); p.haben = p.haben.filter(x => x != "+" + k); save("plan"); draw(true); } }, "×")))) : "",
     el("form", { className: "dazu", onsubmit: e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return;
-      if (p.extra.includes(t)) return melden("Steht schon auf der Liste."); p.extra.push(t); save("plan"); draw(true); $(".dazu input").focus(); } }, inp, el("button", { className: "haupt" }, "Dazu")),
+      if (p.extra.includes(t)) return melden("Steht schon auf der Liste."); p.extra.push(t); save("plan"); draw(true); $(".dazu input").focus(); } }, inp, el("button", { className: "haupt" }, "Dazu"))),
     el("button", { className: "breit", onclick: () => fragen("Neue Woche beginnen?", "Alle Haken und deine eigenen Artikel werden von der Liste entfernt. Der Wochenplan bleibt.", "Neue Woche", () => { p.haben = []; p.extra = []; save("plan"); draw(); }) }, "Neue Woche: Liste zurücksetzen"));
   zeige();
 }
 
-/* ---------- Tagebuch ---------- */
-const SPRUCH = ["Ein Haken genügt für den Anfang.", "Der erste Schritt ist gemacht.", "Zwei geschafft, weiter so.", "Du bist auf Kurs.", "Mehr als die Hälfte. Stark!", "Das wird ein richtig guter Tag.", "Nur noch ein Blatt fehlt.", "Volle Rose. Großartig!"];
-const anVon = d => CHK.map(c => !!D.tage[d]?.ok.includes(c));
+/* ---------- Heute ---------- */
+const SPRUCH = ["Ein Haken genügt für den Anfang.", "Der erste Schritt ist gemacht.", "Zwei geschafft, weiter so.", "Du bist auf Kurs.", "Mehr als die Hälfte. Stark!", "Das wird ein richtig guter Tag.", "Nur noch eins fehlt.", "Alle sieben geschafft. Großartig!"];
+const zieleAn = d => CHK.filter(c => D.tage[d]?.ok.includes(c)).length;
 function speichereTag(d) { if (D.tage[d] && leeresTagebuch(D.tage[d])) delete D.tage[d]; return save("tage", d); }
+const tagDa = d => D.tage[d] ||= { essen: "", ok: [] };
 
 function datum() {
   return el("input", { type: "date", value: dat, max: heute(), "aria-label": "Datum", onchange: e => { const d = e.target.value; setzeDatum(d && d <= heute() ? d : heute()); } });
 }
 function setzeDatum(d) { dat = d; draw(true); }
-function datumsname(d) { return d == heute() ? "Heute" : d == plusTage(heute(), -1) ? "Gestern" : TAGE[wochentag(d)]; }
+function datumsname(d) {
+  const m = mittag(d).toLocaleDateString("de-DE", { day: "numeric", month: "long", ...(d.slice(0, 4) != heute().slice(0, 4) && { year: "numeric" }) });
+  return d == heute() ? "Heute, " + m : d == plusTage(heute(), -1) ? "Gestern, " + m : m;
+}
+const felder7 = n => el("div", { className: "sieben", "aria-hidden": "true" }, ...CHK.map((_, i) => el("i", { className: i < n ? "an" : "" })));
 
-function tagebuch(v) {
-  const d = dat, montag = plusTage(d, -wochentag(d)), tagDa = () => D.tage[d] ||= { essen: "", ok: [] };
-  const grosse = el("div", { className: "kompass" }), zaehler = el("p", { className: "zaehler" }), spruch = el("p", { className: "spruch", "aria-live": "polite" }), woche = el("div", { className: "woche" });
-  const zeige = () => {
-    const an = anVon(d), n = an.filter(Boolean).length;
-    grosse.querySelectorAll(".blatt").forEach((b, i) => b.classList.toggle("an", an[i]));
-    grosse.classList.toggle("voll", n == 7);
-    zaehler.replaceChildren(el("b", {}, String(n)), " von 7"); spruch.textContent = SPRUCH[n];
-    woche.replaceChildren(
-      el("button", { className: "pfeil", "aria-label": "Woche zurück", onclick: () => setzeDatum(plusTage(d, -7)) }, "‹"),
-      ...TAGE.map((t, i) => { const x = plusTage(montag, i), a = anVon(x);
-        return el("button", { className: x == d ? "an" : "", disabled: x > heute(), "aria-pressed": x == d, "aria-label": `${t} ${kurz(x)}, ${a.filter(Boolean).length} von 7`, onclick: () => setzeDatum(x) }, el("span", {}, t.slice(0, 2)), svg(rose(a, { klein: true }))); }),
-      el("button", { className: "pfeil", "aria-label": "Woche vor", disabled: plusTage(montag, 7) > heute(), onclick: () => { const z = plusTage(d, 7); setzeDatum(z > heute() ? heute() : z); } }, "›"));
-  };
-  const schalte = (i, an) => { const t = tagDa(), c = CHK[i]; t.ok = t.ok.filter(x => x != c); if (an) t.ok.push(c); speichereTag(d); zeige(); };
-  grosse.innerHTML = rose(anVon(d));
-  grosse.onclick = e => { const b = e.target.closest(".blatt"); if (b) v.querySelectorAll(".check input")[b.dataset.i].click(); };
-  kopf(datumsname(d), lang(d), el("div", { className: "kurs" }, grosse, el("div", {}, zaehler, spruch)));
-
-  const a = el("textarea", { value: D.tage[d]?.essen || "", placeholder: "Was war heute sonst noch?", "aria-label": "Notizen",
-    oninput: () => { tagDa().essen = a.value; speichereTag(d); /* sofort, damit beim Schließen nichts verloren geht */ } });
-  v.append(woche, fotoLeiste(d), trinken(d, true), el("div", { className: "liste check" }, ...CHK.map((c, i) => haken([el("span", {}, c)], anVon(d)[i], an => schalte(i, an)))),
-    ...essen(d), el("h2", { className: "zwischen" }, "Notizen"), a);
-  const l = Object.keys(D.tage).sort().reverse().slice(0, 7);
-  if (l.length) v.append(el("h2", { className: "zwischen" }, "Letzte Einträge"), el("div", { className: "liste" }, ...l.map(x =>
-    el("button", { className: "eintrag", onclick: () => { setzeDatum(x); scrollTo(0, 0); } }, svg(rose(anVon(x), { klein: true })), el("span", {}, el("b", {}, lang(x)), D.tage[x].essen || mahlzeiten(x).length || getrunken(x) ? el("small", {}, [mahlzeiten(x).length ? "ca. " + kcalText(mahlzeiten(x)) : "", getrunken(x) ? liter(getrunken(x)) + " getrunken" : "", D.tage[x].essen].filter(Boolean).join(" · ")) : null), el("span", {}, D.tage[x].ok.length + " von 7")))));
-  v.append(el("label", { className: "feld" }, "Anderen Tag öffnen", datum()));
+function zieleBlatt(d) {
+  const stand = el("p", { className: "stand", "aria-live": "polite" }), zeige = () => { const n = zieleAn(d); stand.replaceChildren(el("b", {}, n + " von 7"), " " + SPRUCH[n]); };
   zeige();
+  blatt("Ziele", stand, el("div", { className: "liste check" }, ...CHK.map(c => haken([el("span", {}, c)], !!D.tage[d]?.ok.includes(c), an => {
+    const t = tagDa(d); t.ok = t.ok.filter(x => x != c); if (an) t.ok.push(c); speichereTag(d); zeige(); draw(true); }))));
+}
+function wocheKarte(d) {
+  const montag = plusTage(d, -wochentag(d)), ziel = D.einst.trinkziel, tage = TAGE.map((_, i) => plusTage(montag, i));
+  const saeule = (teil, klasse) => { const i = el("i", { className: klasse }); i.style.height = Math.min(1, teil) * 100 + "%"; return el("span", {}, i); };
+  const n = ziel ? tage.filter(x => getrunken(x) >= ziel).length : 0;
+  return karte(el("div", { className: "kopfzeile" }, el("h2", {}, "Woche ab " + kurz(montag) + (kurz(montag).endsWith(".") ? "" : ".")), el("div", { className: "pfeile" },
+      el("button", { "aria-label": "Woche zurück", onclick: () => setzeDatum(plusTage(d, -7)) }, "‹"),
+      el("button", { "aria-label": "Woche vor", disabled: plusTage(montag, 7) > heute(), onclick: () => { const z = plusTage(d, 7); setzeDatum(z > heute() ? heute() : z); } }, "›"))),
+    el("div", { className: "woche" }, ...tage.map((x, i) => el("button", { className: x == d ? "an" : "", disabled: x > heute(), "aria-pressed": x == d, "aria-label": `${TAGE[i]} ${kurz(x)}, ${liter(getrunken(x))} getrunken, ${zieleAn(x)} von 7 Zielen`, onclick: () => { setzeDatum(x); scrollTo(0, 0); } },
+      el("span", { className: "saeulen" }, ziel ? saeule(getrunken(x) / ziel, "nass") : null, saeule(zieleAn(x) / 7, "")), TAGE[i].slice(0, 2)))),
+    el("p", { className: "legende" }, ziel ? el("span", { className: "nass" }, "Getrunken") : null, el("span", {}, "Ziele")),
+    n ? el("p", { className: "leise" }, `An ${n} ${n == 1 ? "Tag" : "Tagen"} dieser Woche war dein Trinkziel erreicht.`) : null);
+}
+function heuteSeite(v) {
+  const d = dat, ziel = D.einst.kcal, liste = mahlzeiten(d), n = zieleAn(d), h = new Date().getHours() + new Date().getMinutes() / 60;
+  kopf(TAGE[wochentag(d)], datumsname(d), d != heute() ? el("button", { className: "zurueck", onclick: () => setzeDatum(heute()) }, "Zurück zu heute") : "");
+  const kacheln = el("div", { className: "kacheln" }, trinken(d),
+    el("button", { className: "t zahl essen", onclick: () => essenBlatt(d) }, el("span", {}, "Gegessen"), el("b", {}, liste.length ? kcalZahl(liste) : "0"), el("span", {}, ziel ? "von " + zahl(ziel) + " kcal" : "kcal"), ziel ? el("progress", { max: ziel, value: Math.min(summe(liste.flatMap(m => m.teile)).kcal, ziel), "aria-hidden": "true" }) : null),
+    el("button", { className: "t zahl ziele", onclick: () => zieleBlatt(d) }, el("span", {}, "Ziele"), el("span", { className: "zaehler" }, el("b", {}, String(n)), " von 7"), felder7(n)));
+  const a = el("textarea", { value: D.tage[d]?.essen || "", placeholder: "Was war heute sonst noch?", "aria-label": "Notizen",
+    oninput: () => { tagDa(d).essen = a.value; speichereTag(d); /* sofort, damit beim Schließen nichts verloren geht */ } });
+  v.append(kacheln, fotoLeiste(d));
+  if (d == heute()) { const x = plaetze(wochentag(d)).find(p => h < p.bis); v.append(x ? gericht(x, "Als Nächstes: " + x.titel, "sand") : gericht(plaetze(wochentag(plusTage(d, 1)))[0], "Morgen zum Frühstück", "sand")); }
+  v.append(karte(el("h2", {}, "Notizen"), a), wocheKarte(d));
+  if (D.einst.trinkziel && !D.einst.wecker?.erstellt) v.append(el("button", { className: "breit erinnern", onclick: () => { gehe("Einstellungen"); $("#wecker").scrollIntoView(); } }, "Ans Trinken erinnern lassen"));
+  const l = Object.keys(D.tage).sort().reverse().slice(0, 7);
+  v.append(karte(el("h2", {}, "Frühere Tage"), ...(l.length ? [el("div", { className: "liste" }, ...l.map(x =>
+      el("button", { className: "eintrag", onclick: () => { setzeDatum(x); scrollTo(0, 0); } }, el("span", {}, el("b", {}, lang(x)),
+        el("small", {}, [mahlzeiten(x).length ? "ca. " + kcalText(mahlzeiten(x)) : "", getrunken(x) ? liter(getrunken(x)) + " getrunken" : "", D.tage[x].essen].filter(Boolean).join(" · "))), el("span", {}, zieleAn(x) + " von 7"))))] : []),
+    el("label", { className: "feld" }, "Anderen Tag öffnen", datum())));
 }
 
 /* ---------- Trinken ---------- */
@@ -186,56 +199,45 @@ function trinkSpruch(d, ml, ziel) {
   if (ml >= ziel) return d == heute() ? "Ziel erreicht! Mehr musst du heute nicht trinken." : "Ziel erreicht!";
   if (d != heute()) return ml ? "Etwas vergessen? Du kannst es nachtragen." : "Nichts eingetragen. Du kannst es nachtragen.";
   const jetzt = new Date(), h = jetzt.getHours() + jetzt.getMinutes() / 60, bis = 7 + 13 * Math.min(1, (ml + 200) / ziel);
-  if (h >= 20) return "Der Tag ist fast geschafft. Morgen füllst du die Karaffe neu.";
+  if (h >= 20) return "Der Tag ist fast geschafft. Morgen geht es neu los.";
   if (h > bis) return ml ? "Zeit für ein Glas. Hol dir gleich eins!" : "Hol dir jetzt dein erstes Glas.";
   return ml ? `Du liegst gut in der Zeit. Nächstes Glas bis etwa ${Math.ceil(bis)} Uhr.` : "Starte mit einem Glas Wasser in den Tag.";
 }
 let trinkZeige = null; // frischt den Hinweis auf, wenn die App wieder geöffnet wird
-function trinken(d, mitWoche) {
-  const box = el("div", { className: "trinken", role: "group", "aria-label": "Trinken" });
+function trinken(d) {
   trinkZeige = null;
-  if (!D.einst.trinkziel) {
-    const setze = () => { D.einst.trinkziel = TRINKZIEL.vorschlag; save("einst"); };
-    box.append(svg(karaffe(), "krug"), el("div", {}, el("h2", {}, "Füll deine Karaffe"),
-      el("p", {}, "1,5 Liter am Tag sind für gesunde Erwachsene ein guter Richtwert. Bei Herz- oder Nierenschwäche gilt die Menge, die deine Arztpraxis nennt.")),
-      el("div", { className: "zwei" }, el("button", { className: "haupt", onclick: () => { setze(); draw(true); } }, "1,5 l nehmen"),
-        el("button", { onclick: () => { gehe("Einstellungen"); $("#trinkziel").scrollIntoView({ block: "center" }); } }, "Anderes Ziel")));
-    return box;
-  }
-  const ziel = D.einst.trinkziel, krug = svg(karaffe(), "krug"), stand = el("p", { className: "stand" }), spruch = el("p", { "aria-live": "polite" }), woche = el("div", { className: "glaeser" }), wochentext = el("p", { className: "leise" });
+  if (!D.einst.trinkziel) return el("section", { className: "t trinken neu", "aria-label": "Trinken" }, el("h2", {}, "Wie viel möchtest du trinken?"),
+    el("p", {}, "1,5 Liter am Tag sind für gesunde Erwachsene ein guter Richtwert. Bei Herz- oder Nierenschwäche gilt die Menge, die deine Arztpraxis nennt."),
+    el("div", { className: "zwei" }, el("button", { className: "haupt", onclick: () => { D.einst.trinkziel = TRINKZIEL.vorschlag; save("einst"); draw(true); } }, "1,5 l nehmen"),
+      el("button", { onclick: () => { gehe("Einstellungen"); $("#trinkziel").scrollIntoView({ block: "center" }); } }, "Anderes Ziel")));
+  const ziel = D.einst.trinkziel, wasser = el("div", { className: "wasser" }), stand = el("p", { className: "stand" }), spruch = el("p", { className: "spruch", "aria-live": "polite" });
   const weg = el("button", { className: "weg", onclick: () => aendere(l => l.pop()) });
   const zeige = () => {
-    const ml = getrunken(d), teil = Math.min(1, ml / ziel), letztes = D.tage[d]?.trinken?.at(-1);
-    krug.querySelector(".wasser").style.transform = `translateY(${ml ? 118 - 78 * teil : 130}px)`;
-    krug.querySelectorAll(".zutat").forEach((z, i) => z.classList.toggle("da", teil >= (i + 1) / 4));
+    const ml = getrunken(d), letztes = D.tage[d]?.trinken?.at(-1);
+    wasser.style.transform = `translateY(${100 - 100 * Math.min(1, ml / ziel)}%)`;
     stand.replaceChildren(el("b", {}, liter(ml)), " von " + liter(ziel)); spruch.textContent = trinkSpruch(d, ml, ziel);
     weg.hidden = !letztes; weg.textContent = letztes ? liter(letztes) + " zurücknehmen" : "";
-    if (!mitWoche) return;
-    const montag = plusTage(d, -wochentag(d)), tage = TAGE.map((_, i) => plusTage(montag, i)), n = tage.filter(x => getrunken(x) >= ziel).length;
-    woche.replaceChildren(...tage.map((x, i) => { const f = el("i"), m = getrunken(x); f.style.height = Math.min(100, m / ziel * 100) + "%";
-      return el("div", { className: m >= ziel ? "voll" : "", role: "img", "aria-label": `${TAGE[i]}: ${liter(m)}` }, el("span", {}, f), TAGE[i].slice(0, 2)); }));
-    wochentext.textContent = n ? `An ${n} ${n == 1 ? "Tag" : "Tagen"} dieser Woche war die Karaffe voll.` : "Diese Woche wartet die erste volle Karaffe.";
   };
+  const box = el("section", { className: "t trinken", "aria-label": "Trinken" }, wasser, el("p", {}, "Getrunken"), stand, spruch,
+    el("div", { className: "gefaesse" }, ...GEFAESSE.map(([n, ml]) => el("button", { "aria-label": `${n}, ${liter(ml)} eintragen`, onclick: () => aendere(l => l.length < 60 ? l.push(ml) : melden("Mehr Einträge passen nicht in einen Tag.")) }, el("span", {}, "+ " + n), el("small", {}, liter(ml))))), weg);
   const aendere = fn => {
-    const t = D.tage[d] ||= { essen: "", ok: [] }, vorher = getrunken(d); fn(t.trinken ||= []); if (!t.trinken.length) delete t.trinken;
-    speichereTag(d); zeige(); krug.classList.toggle("feier", vorher < ziel && getrunken(d) >= ziel);
+    const t = tagDa(d), vorher = getrunken(d); fn(t.trinken ||= []); if (!t.trinken.length) delete t.trinken;
+    speichereTag(d); zeige(); box.classList.toggle("feier", vorher < ziel && getrunken(d) >= ziel);
+    document.querySelector(".woche")?.closest(".t").replaceWith(wocheKarte(d));
   };
-  box.append(krug, el("div", {}, el("h2", {}, "Trinken"), stand, spruch, weg),
-    el("div", { className: "gefaesse" }, ...GEFAESSE.map(([n, ml]) => el("button", { "aria-label": `${n}, ${liter(ml)} eintragen`, onclick: () => aendere(l => l.length < 60 ? l.push(ml) : melden("Mehr Einträge passen nicht in einen Tag.")) }, el("b", {}, n), el("small", {}, liter(ml))))));
-  if (!D.einst.wecker?.erstellt) box.append(el("button", { className: "weg", onclick: () => { gehe("Einstellungen"); $("#wecker").scrollIntoView(); } }, "Ans Trinken erinnern lassen"));
-  if (mitWoche) box.append(woche, wochentext);
   trinkZeige = zeige; zeige(); return box;
 }
 
 /* ---------- Mahlzeiten und Fotoanalyse ---------- */
-const kcalText = liste => zahl(Math.round(summe(liste.flatMap(m => m.teile)).kcal / 10) * 10) + " kcal";
+const kcalZahl = liste => zahl(Math.round(summe(liste.flatMap(m => m.teile)).kcal / 10) * 10), kcalText = liste => kcalZahl(liste) + " kcal";
 const naehrListe = s => el("dl", { className: "naehr" }, ...Object.entries(NAEHR).filter(([k]) => k != "kcal").map(([k, [n, e]]) => el("div", {}, el("dt", {}, n), el("dd", {}, zahl(k == "salz" ? s[k] : Math.round(s[k])) + " " + e))));
-function essen(d) {
+function essenBlatt(d) {
   const liste = mahlzeiten(d), s = summe(liste.flatMap(m => m.teile)), ziel = D.einst.kcal;
-  return [el("h2", { className: "zwischen" }, "Gegessen"),
-    liste.length ? el("div", { className: "bilanz" }, el("p", {}, el("b", {}, "ca. " + kcalText(liste)), ziel ? " von " + zahl(ziel) + " kcal Richtwert" : ""),
-      ziel ? el("progress", { max: ziel, value: Math.min(s.kcal, ziel), "aria-label": "Kalorien am Tag" }) : null, naehrListe(s)) : "",
-    liste.length ? el("div", { className: "liste" }, ...liste.map((m, i) => el("button", { className: "eintrag", onclick: () => mahlzeitBlatt(m, d, i) }, el("span", {}, el("b", {}, m.name), el("small", {}, m.zeit + " Uhr")), el("span", {}, kcalText([m]))))) : ""];
+  blatt("Gegessen", ...(liste.length ? [el("div", { className: "bilanz" }, el("p", {}, el("b", {}, "ca. " + kcalText(liste)), ziel ? " von " + zahl(ziel) + " kcal Richtwert" : ""),
+      ziel ? el("progress", { max: ziel, value: Math.min(s.kcal, ziel), "aria-label": "Kalorien am Tag" }) : null, naehrListe(s)),
+    el("div", { className: "liste" }, ...liste.map((m, i) => el("button", { className: "eintrag", onclick: () => mahlzeitBlatt(m, d, i) }, el("span", {}, el("b", {}, m.name), el("small", {}, m.zeit + " Uhr")), el("span", {}, kcalText([m])))))]
+    : [el("p", {}, "Noch nichts eingetragen. Fotografiere dein Essen, dann schätzt die KI Kalorien und Nährwerte.")]),
+    ...(ziel ? [] : [el("button", { className: "breit abstand", onclick: () => { $("#blatt").close(); gehe("Einstellungen"); } }, "Kalorienrichtwert eintragen")]));
 }
 // Kamera öffnet sich direkt, die Galerie ist für schon vorhandene Bilder.
 function fotoLeiste(d) {
@@ -267,7 +269,7 @@ async function fotoBlatt(datei, d) {
 function mahlzeitBlatt(m, d, i = -1) {
   const name = el("input", { value: m.name, maxLength: 80 }), gesamt = el("div", { className: "bilanz" }), zeilen = el("div", { className: "liste" });
   let teile = m.teile.map(t => ({ basis: t, jetzt: { ...t } }));
-  const fertig = el("button", { className: "haupt" }, i < 0 ? "Ins Tagebuch" : "Speichern");
+  const fertig = el("button", { className: "haupt" }, i < 0 ? "Eintragen" : "Speichern");
   const zeige = () => { const s = summe(teile.map(t => t.jetzt)); gesamt.replaceChildren(el("p", {}, el("b", {}, "ca. " + zahl(Math.round(s.kcal / 10) * 10) + " kcal")), naehrListe(s)); fertig.disabled = !teile.length; };
   const baue = () => { zeilen.replaceChildren(...teile.map(t => {
     const kcal = el("small", {}), setze = () => kcal.textContent = zahl(Math.round(t.jetzt.kcal)) + " kcal";
@@ -279,7 +281,7 @@ function mahlzeitBlatt(m, d, i = -1) {
     return el("div", { className: "teil" }, el("span", {}, t.basis.name, kcal), el("span", { className: "mitEinheit" }, g, el("small", {}, "g")), el("button", { className: "zu", "aria-label": t.basis.name + " entfernen", onclick: () => { teile = teile.filter(x => x != t); baue(); } }, "×"));
   })); zeige(); };
   const sichere = fn => { const t = D.tage[d] ||= { essen: "", ok: [] }; t.mahlzeiten ||= []; fn(t.mahlzeiten); speichereTag(d); $("#blatt").close();
-    if (tab == "Tagebuch") draw(true); else { dat = d; gehe("Tagebuch"); } };
+    if (tab == "Heute") draw(true); else { dat = d; gehe("Heute"); } };
   fertig.onclick = () => {
     const neu = { name: name.value.trim() || "Mahlzeit", zeit: m.zeit || new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }), teile: teilePruefen(teile.map(t => t.jetzt)) };
     if (!neu.teile) return melden("Eine Menge ist zu groß. Bitte prüfen.");
@@ -298,7 +300,7 @@ function mahlzeitBlatt(m, d, i = -1) {
 const WERTE = { kg: ["Gewicht", "kg", 20, 400], bauch: ["Bauchumfang", "cm", 30, 300], sys: ["Blutdruck oben", "mmHg", 50, 300], dia: ["Blutdruck unten", "mmHg", 20, 200] };
 function kurve(titel, einheit, keys, namen) {
   const ds = Object.keys(D.werte).sort().filter(d => keys.some(k => D.werte[d][k]));
-  const box = el("section", { className: "kurve" }, el("h2", {}, titel));
+  const box = el("section", { className: "t kurve" }, el("h2", {}, titel));
   if (!ds.length) { box.append(el("p", { className: "leise" }, "Noch keine Werte. Die Kurve erscheint ab zwei Einträgen.")); return box; }
   const wertText = d => keys.map(k => D.werte[d][k] ? zahl(D.werte[d][k]) : "–").join("/") + " " + einheit;
   const ablesung = el("p", { className: "ablesung" }), zeige = d => ablesung.replaceChildren(el("b", {}, wertText(d)), " am " + lang(d));
@@ -341,11 +343,11 @@ function verlauf(v) {
     else if (D.werte[dat]) delete D.werte[dat]; else { fehler.textContent = "Bitte mindestens einen Wert eintragen."; return; }
     Promise.resolve(save("werte", dat)).then(() => bereit && melden(Object.keys(n).length ? "Gespeichert." : "Eintrag gelöscht.")); draw(true);
   };
-  v.append(el("form", { className: "messung", onsubmit: speichern, noValidate: true }, el("label", { className: "feld" }, "Tag", datum()),
+  v.append(el("form", { className: "t messung", onsubmit: speichern, noValidate: true }, el("label", { className: "feld" }, "Tag", datum()),
     el("div", { className: "zwei" }, feld("kg"), feld("bauch")), el("div", { className: "zwei" }, feld("sys"), feld("dia")), fehler,
     el("button", { className: "haupt breit" }, "Werte speichern"),
     el("p", { className: "leise" }, "Wiegen: einmal pro Woche, gleicher Tag, morgens. Blutdruck: nach 5 Minuten Ruhe.")));
-  if (w.sys >= 180 || w.dia >= 110) v.prepend(el("div", { className: "warnung", role: "alert" }, el("h2", {}, "Dieser Blutdruck ist sehr hoch"), el("p", {}, "Nach 5 Minuten Ruhe neu messen. Bleibt er so, heute noch ärztlich melden. Bei Brustschmerz, Atemnot, Seh- oder Sprachstörung sofort 112.")));
+  if (w.sys >= 180 || w.dia >= 110) v.prepend(el("div", { className: "t warnung", role: "alert" }, el("h2", {}, "Dieser Blutdruck ist sehr hoch"), el("p", {}, "Nach 5 Minuten Ruhe neu messen. Bleibt er so, heute noch ärztlich melden. Bei Brustschmerz, Atemnot, Seh- oder Sprachstörung sofort 112.")));
   v.append(kurve("Gewicht", "kg", ["kg"]), kurve("Blutdruck", "mmHg", ["sys", "dia"], ["oben", "unten"]), kurve("Bauchumfang", "cm", ["bauch"]));
 }
 
@@ -360,20 +362,20 @@ function einstellungen(v) {
   const anz = el("output", {}, String(e.personen));
   const pers = n => { e.personen = Math.min(8, Math.max(1, e.personen + n)); anz.textContent = e.personen; save("einst"); };
   const datei = el("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: () => { const f = datei.files[0]; datei.value = ""; if (f) importieren(f); } });
-  v.append(
+  v.append(karte(
     el("label", { className: "feld" }, "Kalorienrichtwert am Tag", el("span", { className: "mitEinheit" }, kcal, el("small", {}, "kcal"))), fehler,
-    el("p", { className: "leise" }, "Freiwillig. Der Wert wird im Plan und im Tagebuch angezeigt, die Rezeptmengen ändert er nicht. Einen passenden Wert kennt deine Arztpraxis oder Ernährungsberatung."),
-    el("div", { className: "feld" }, "Personen für Rezepte und Einkauf", el("div", { className: "stufen" },
+    el("p", { className: "leise" }, "Freiwillig. Der Wert wird im Plan und auf der Seite „Heute“ angezeigt, die Rezeptmengen ändert er nicht. Einen passenden Wert kennt deine Arztpraxis oder Ernährungsberatung.")),
+    karte(...trinkEinstellung()), karte(...weckerEinstellung()),
+    karte(el("div", { className: "feld", id: "personen" }, "Personen für Rezepte und Einkauf", el("div", { className: "stufen" },
       el("button", { "aria-label": "Eine Person weniger", onclick: () => pers(-1) }, "−"), anz, el("button", { "aria-label": "Eine Person mehr", onclick: () => pers(1) }, "+"))),
-    ...trinkEinstellung(),
     el("div", { className: "feld" }, "Darstellung", el("div", { className: "drei", role: "group", "aria-label": "Darstellung" }, ...[["auto", "Automatisch"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, n]) =>
-      el("button", { className: e.thema == k ? "an" : "", "aria-pressed": e.thema == k, onclick: () => { e.thema = k; save("einst"); thema(); draw(true); } }, n)))),
-    ...kiEinstellung(),
-    el("h2", { className: "zwischen" }, "Sicherung"),
+      el("button", { className: e.thema == k ? "an" : "", "aria-pressed": e.thema == k, onclick: () => { e.thema = k; save("einst"); thema(); draw(true); } }, n))))),
+    karte(...kiEinstellung()), karte(
+    el("h2", {}, "Sicherung"),
     el("p", {}, "Deine Einträge liegen nur auf diesem Gerät. Sichere sie ab und zu als Datei, zum Beispiel vor einem Handywechsel."),
     el("p", { className: "leise" }, e.sicherung ? "Letzte Sicherung: " + lang(e.sicherung) : "Noch keine Sicherung erstellt."),
     el("div", { className: "zwei" }, el("button", { className: "haupt", onclick: exportieren }, "Daten exportieren"), el("button", { onclick: () => datei.click() }, "Daten importieren")), datei,
-    el("p", { className: "leise" }, "Die Datei ist nicht verschlüsselt und enthält dein Tagebuch und deine Messwerte, aber nicht den API-Schlüssel. Bewahre sie an einem sicheren Ort auf."),
+    el("p", { className: "leise" }, "Die Datei ist nicht verschlüsselt und enthält dein Tagebuch und deine Messwerte, aber nicht den API-Schlüssel. Bewahre sie an einem sicheren Ort auf.")),
     el("button", { className: "breit", onclick: nachUpdateSuchen }, "Nach Update suchen"),
     el("p", { className: "version" }, `Ernährungskompass · Version ${HK_VERSION.nr} · ${HK_VERSION.datum}`, el("br"), "Ersetzt keine ärztliche Beratung."));
 }
@@ -383,7 +385,7 @@ function trinkEinstellung() {
   zeige();
   return [el("div", { className: "feld", id: "trinkziel" }, "Trinkziel am Tag", el("div", { className: "stufen" },
       el("button", { "aria-label": "Trinkziel senken", onclick: () => um(-T.schritt) }, "−"), anz, el("button", { "aria-label": "Trinkziel erhöhen", onclick: () => um(T.schritt) }, "+"))),
-    el("p", { className: "leise" }, "Wasser, Tee, Schorle und Kaffee zählen, Alkohol nicht. Bei Herz- oder Nierenschwäche und bei Entwässerungstabletten gilt die Menge, die deine Arztpraxis nennt."), ...weckerEinstellung()];
+    el("p", { className: "leise" }, "Wasser, Tee, Schorle und Kaffee zählen, Alkohol nicht. Bei Herz- oder Nierenschwäche und bei Entwässerungstabletten gilt die Menge, die deine Arztpraxis nennt.")];
 }
 // Eine Web-App kann keinen Wecker stellen. Deshalb übernimmt der Kalender des Handys: eine Datei mit täglichen Terminen samt Alarm.
 const zeitOk = z => typeof z == "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(z), MAXZEITEN = 15;
@@ -432,7 +434,7 @@ function kiEinstellung() {
     knopf.disabled = true; knopf.textContent = "Wird geprüft …";
     try { await schluesselPruefen(k); await setze(k); melden("Schlüssel gespeichert. Die Fotoanalyse ist bereit."); }
     catch (x) { stand.textContent = x instanceof FotoFehler ? x.message : "Die Prüfung hat nicht geklappt. Bitte noch einmal versuchen."; knopf.disabled = false; knopf.textContent = "Schlüssel speichern"; } } }, "Schlüssel speichern");
-  return [el("h2", { className: "zwischen", id: "ki" }, "Fotoanalyse"),
+  return [el("h2", { id: "ki" }, "Fotoanalyse"),
     el("p", {}, "Die KI Claude von Anthropic schätzt Nährwerte aus deinen Essensfotos. Dafür brauchst du einen eigenen API-Schlüssel mit Guthaben aus der Claude Console (platform.claude.com)."),
     ...(schluessel ? [el("p", {}, el("b", {}, "Eingerichtet"), " mit Schlüssel …" + schluessel.slice(-4)), el("button", { className: "breit", onclick: () => setze(null) }, "Schlüssel entfernen")]
       : [feld, stand, knopf]),
@@ -496,11 +498,14 @@ async function importieren(f) {
 }
 
 /* ---------- Rahmen ---------- */
-const SEITEN = { Plan: plan, Einkauf: einkauf, Tagebuch: tagebuch, Verlauf: verlauf, Einstellungen: einstellungen };
-const thema = () => document.documentElement.dataset.thema = D.einst.thema;
+const SEITEN = { Heute: heuteSeite, Plan: plan, Einkauf: einkauf, Verlauf: verlauf, Einstellungen: einstellungen };
+const thema = () => {
+  document.documentElement.dataset.thema = D.einst.thema;
+  document.querySelectorAll("meta[name=theme-color]").forEach((m, i) => m.content = ["#e3ebf3", "#16202e"][D.einst.thema == "auto" ? i : +(D.einst.thema == "dunkel")]);
+};
 function gehe(t) { tab = t; draw(); }
 function draw(bleiben) {
-  $("#nav").replaceChildren(...["Plan", "Einkauf", "Tagebuch", "Verlauf"].map(n => el("button", { className: n == tab ? "an" : "", ...(n == tab && { "aria-current": "page" }), onclick: () => gehe(n) }, svg(ikon(n)), n)));
+  $("#nav").replaceChildren(...["Heute", "Plan", "Einkauf", "Verlauf"].map(n => el("button", { className: n == tab ? "an" : "", ...(n == tab && { "aria-current": "page" }), onclick: () => { if (n == "Heute") dat = heute(); gehe(n); } }, svg(ikon(n)), n)));
   const v = $("#inhalt"), y = scrollY; v.replaceChildren(); v.className = tab.toLowerCase(); SEITEN[tab](v); scrollTo(0, bleiben ? y : 0);
 }
 document.addEventListener("visibilitychange", () => {
