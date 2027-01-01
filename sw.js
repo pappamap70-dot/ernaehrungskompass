@@ -1,5 +1,5 @@
 importScripts("version.js");
-const PRAEFIX = "herzkompass-";
+const PRAEFIX = "ernaehrungskompass-";
 const CACHE = PRAEFIX + "v" + self.HK_VERSION.nr;
 const DATEIEN = ["./", "index.html", "style.css", "version.js", "daten.js", "bilder.js", "speicher.js", "app.js", "kachel.svg",
   "manifest.webmanifest", "schrift/sansita-700.woff2", "schrift/asap.woff2",

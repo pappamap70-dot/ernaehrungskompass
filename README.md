@@ -1,4 +1,4 @@
-# Herzkompass
+# Ernährungskompass
 
 Ernährungs-App für das Handy: Wochenplan mit Rezepten und Snacks, Einkaufsliste, Tagebuch und Verlauf. Läuft offline, braucht kein Konto und sendet keine Einträge ins Internet.
 

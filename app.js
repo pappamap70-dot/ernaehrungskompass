@@ -251,12 +251,12 @@ function einstellungen(v) {
     el("p", { className: "leise" }, e.sicherung ? "Letzte Sicherung: " + lang(e.sicherung) : "Noch keine Sicherung erstellt."),
     el("div", { className: "zwei" }, el("button", { className: "haupt", onclick: exportieren }, "Daten exportieren"), el("button", { onclick: () => datei.click() }, "Daten importieren")), datei,
     el("p", { className: "leise" }, "Die Datei ist nicht verschlüsselt und enthält dein Tagebuch und deine Messwerte. Bewahre sie an einem sicheren Ort auf."),
-    el("p", { className: "version" }, `Herzkompass · Version ${HK_VERSION.nr} · ${HK_VERSION.datum}`, el("br"), "Ersetzt keine ärztliche Beratung."));
+    el("p", { className: "version" }, `Ernährungskompass · Version ${HK_VERSION.nr} · ${HK_VERSION.datum}`, el("br"), "Ersetzt keine ärztliche Beratung."));
 }
 async function exportieren() {
-  const name = `herzkompass-backup-${heute()}.json`;
+  const name = `ernaehrungskompass-backup-${heute()}.json`;
   const { sicherung, ...einst } = D.einst;
-  const text = JSON.stringify({ app: "herzkompass", format: 1, erstellt: new Date().toISOString(), daten: { ...D, einst } }, null, 1);
+  const text = JSON.stringify({ app: "ernaehrungskompass", format: 1, erstellt: new Date().toISOString(), daten: { ...D, einst } }, null, 1);
   const f = new File([text], name, { type: "application/json" });
   let geteilt = false;
   if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [f] })) {
@@ -270,7 +270,7 @@ async function exportieren() {
 // Nimmt nur bekannte, gültige Felder an. Wirft einen Fehler, wenn die Datei nicht passt.
 function pruefen(roh) {
   const schlecht = t => { throw new Error(t); }, obj = x => x && typeof x == "object" && !Array.isArray(x);
-  if (!obj(roh) || roh.app != "herzkompass" || !obj(roh.daten)) schlecht("Das ist keine Herzkompass-Sicherung.");
+  if (!obj(roh) || roh.app != "ernaehrungskompass" || !obj(roh.daten)) schlecht("Das ist keine Ernährungskompass-Sicherung.");
   if (roh.format !== 1) schlecht("Die Sicherung stammt aus einer neueren App-Version. Bitte zuerst die App aktualisieren.");
   const d = roh.daten, n = leer(), texte = x => Array.isArray(x) && x.every(t => typeof t == "string") ? [...new Set(x)] : schlecht("Die Sicherung ist beschädigt (Textliste).");
   const raster = (x, breite, listen) => Array.isArray(x) && x.length == 7 && x.every(z => Array.isArray(z) && z.length == breite && z.every((i, j) => Number.isInteger(i) && i >= 0 && i < listen(j).length)) ? kopie(x) : schlecht("Die Sicherung ist beschädigt (Wochenplan).");

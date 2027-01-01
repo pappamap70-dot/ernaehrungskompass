@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Herzkompass",
-  "short_name": "Herzkompass",
+  "name": "Ernährungskompass",
+  "short_name": "Esskompass",
   "description": "Wochenplan, Einkaufsliste, Tagebuch und Verlauf für herzgesundes Essen",
   "lang": "de",
   "start_url": "./",

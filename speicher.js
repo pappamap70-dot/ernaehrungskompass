@@ -3,7 +3,7 @@ let db = null;
 
 export function oeffnen() {
   return new Promise((ok, fehler) => {
-    const r = indexedDB.open("herzkompass", 1);
+    const r = indexedDB.open("ernaehrungskompass", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("daten");
     r.onerror = () => fehler(r.error);
     r.onsuccess = () => { db = r.result; db.onversionchange = () => db.close(); ok(); };
