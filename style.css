@@ -128,3 +128,14 @@ dialog .zwei{margin-top:22px}
 #meldung>span{background:#14204a;color:#fff;padding:15px 18px;font-weight:600;margin-left:12px;outline:1px solid #6f8bd0}#meldung>span:only-child{margin-right:12px}
 #meldung>button{background:var(--gelb);border-color:var(--gelb);color:#14204a;border-radius:0;margin-right:12px;pointer-events:auto;flex:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Mahlzeiten */
+.abstand{margin-top:14px}.foto{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:16px;min-height:60px;font-size:1.15rem}.foto .ikon{margin:0}
+main.tagebuch>.foto,main.einstellungen>.breit,main.einstellungen>input{width:calc(100% - 36px)}
+.bilanz p b{font:700 1.7rem/1.1 Sansita,serif}.bilanz progress{background:var(--feld)}.bilanz progress::-webkit-progress-bar{background:var(--feld)}.bilanz progress::-webkit-progress-value{background:var(--gruen)}.bilanz progress::-moz-progress-bar{background:var(--gruen)}
+.naehr{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:12px;margin:14px 0}.naehr dt{color:var(--leise);font-size:.95rem}.naehr dd{margin:0;font-weight:600;font-size:1.1rem}
+dialog .bilanz{margin-top:22px}
+.teil{display:flex;align-items:center;gap:10px;padding:8px 0}.teil>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.teil>span:first-child small{display:block;color:var(--leise);font-size:.95rem}
+.teil .mitEinheit{width:106px;flex:none}.teil .mitEinheit input{font-size:1.1rem;padding-right:32px}.teil .zu{width:44px}
+dialog canvas{display:block;max-width:100%;max-height:42dvh;margin:auto}
+canvas.laeuft{animation:atmen 1.4s ease-in-out infinite alternate}@keyframes atmen{to{opacity:.45}}

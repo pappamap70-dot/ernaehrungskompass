@@ -1,7 +1,7 @@
 importScripts("version.js");
 const PRAEFIX = "ernaehrungskompass-";
 const CACHE = PRAEFIX + "v" + self.HK_VERSION.nr;
-const DATEIEN = ["./", "index.html", "style.css", "version.js", "daten.js", "bilder.js", "speicher.js", "app.js", "kachel.svg",
+const DATEIEN = ["./", "index.html", "style.css", "version.js", "daten.js", "bilder.js", "speicher.js", "foto.js", "app.js", "kachel.svg",
   "manifest.webmanifest", "schrift/sansita-700.woff2", "schrift/asap.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 

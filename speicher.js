@@ -1,4 +1,4 @@
-// Alle Einträge liegen in IndexedDB auf diesem Gerät. Schlüssel: "plan", "einst", "tage/JJJJ-MM-TT", "werte/JJJJ-MM-TT".
+// Alle Einträge liegen in IndexedDB auf diesem Gerät. Schlüssel: "plan", "einst", "schluessel", "tage/JJJJ-MM-TT", "werte/JJJJ-MM-TT".
 let db = null;
 
 export function oeffnen() {

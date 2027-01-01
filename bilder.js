@@ -34,6 +34,7 @@ export function rose(an, { klein = false } = {}) {
     (klein ? "" : `<circle r="31" class="nabe"/><path class="herz" d="M0 19C-26 2-19-17-8-17-3-17 0-13 0-10 0-13 3-17 8-17 19-17 26 2 0 19z"/>`) + `</svg>`;
 }
 export const IKON = {
+  Kamera: `<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>`,
   Plan: `<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M18 21v-7h-3V8c0-3 1-5 3-5z"/>`,
   Einkauf: `<path d="M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6"/>`,
   Tagebuch: `<path d="M12 2l2.500 7.500L22 12l-7.500 2.500L12 22l-2.500-7.500L2 12l7.500-2.500z"/>`,

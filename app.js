@@ -1,6 +1,7 @@
 import { F, H, S, STD, SSTD, TAGE, MZ, CHK } from "./daten.js";
 import { motiv, rose, ikon } from "./bilder.js";
 import * as speicher from "./speicher.js";
+import { NAEHR, FotoFehler, schluesselPruefen, verkleinern, analysieren, teilePruefen, summe } from "./foto.js";
 
 /* ---------- Helfer ---------- */
 const $ = s => document.querySelector(s);
@@ -26,6 +27,7 @@ const leer = () => ({
   tage: {}, werte: {},
   einst: { kcal: null, personen: 1, thema: "auto", sicherung: null }
 });
+let schluessel = null; // API-Schlüssel, bewusst getrennt von D: kommt nie in die Sicherung
 let D = leer(), tab = "Plan", tag = wochentag(heute()), dat = heute(), letzterTag = heute(), bereit = true;
 
 let meldeZeit;
@@ -34,10 +36,11 @@ function melden(text, knopf, fn) {
   m.replaceChildren(el("span", {}, text), ...(knopf ? [el("button", { onclick: () => { m.replaceChildren(); fn(); } }, knopf)] : []));
   if (!knopf) meldeZeit = setTimeout(() => m.replaceChildren(), 4000);
 }
-const leeresTagebuch = t => !t.essen.trim() && !t.ok.length;
+const mahlzeiten = d => D.tage[d]?.mahlzeiten || [];
+const leeresTagebuch = t => !t.essen.trim() && !t.ok.length && !t.mahlzeiten?.length;
 function save(art, key) {
   if (!bereit) return;
-  const wert = key ? D[art][key] : D[art];
+  const wert = art == "schluessel" ? schluessel || undefined : key ? D[art][key] : D[art];
   return speicher.setzen(key ? art + "/" + key : art, wert && kopie(wert))
     .catch(() => melden("Speichern hat nicht geklappt. Ist der Gerätespeicher voll?"));
 }
@@ -48,7 +51,7 @@ function blatt(titel, ...inhalt) {
   b.replaceChildren(el("div", { className: "blattkopf" }, el("h2", { id: "blatttitel" }, titel), el("button", { className: "zu", onclick: () => b.close(), "aria-label": "Schließen" }, "×")), ...inhalt);
   b.setAttribute("aria-labelledby", "blatttitel");
   b.onclick = e => { if (e.target == b) b.close(); };
-  b.showModal(); b.scrollTop = 0;
+  if (!b.open) b.showModal(); b.scrollTop = 0;
 }
 function fragen(titel, text, ja, fn) {
   blatt(titel, el("p", {}, text), el("div", { className: "zwei" },
@@ -162,15 +165,76 @@ function tagebuch(v) {
   grosse.onclick = e => { const b = e.target.closest(".blatt"); if (b) v.querySelectorAll(".check input")[b.dataset.i].click(); };
   kopf(datumsname(d), lang(d), el("div", { className: "kurs" }, grosse, el("div", {}, zaehler, spruch)));
 
-  const a = el("textarea", { value: D.tage[d]?.essen || "", placeholder: "Was hast du gegessen und getrunken?", "aria-label": "Gegessen und getrunken",
+  const a = el("textarea", { value: D.tage[d]?.essen || "", placeholder: "Was war heute sonst noch?", "aria-label": "Notizen",
     oninput: () => { tagDa().essen = a.value; speichereTag(d); /* sofort, damit beim Schließen nichts verloren geht */ } });
   v.append(woche, el("div", { className: "liste check" }, ...CHK.map((c, i) => haken([el("span", {}, c)], anVon(d)[i], an => schalte(i, an)))),
-    el("h2", { className: "zwischen" }, "Gegessen und getrunken"), a);
+    ...essen(d), el("h2", { className: "zwischen" }, "Notizen"), a);
   const l = Object.keys(D.tage).sort().reverse().slice(0, 7);
   if (l.length) v.append(el("h2", { className: "zwischen" }, "Letzte Einträge"), el("div", { className: "liste" }, ...l.map(x =>
-    el("button", { className: "eintrag", onclick: () => { setzeDatum(x); scrollTo(0, 0); } }, svg(rose(anVon(x), { klein: true })), el("span", {}, el("b", {}, lang(x)), D.tage[x].essen ? el("small", {}, D.tage[x].essen) : null), el("span", {}, D.tage[x].ok.length + " von 7")))));
+    el("button", { className: "eintrag", onclick: () => { setzeDatum(x); scrollTo(0, 0); } }, svg(rose(anVon(x), { klein: true })), el("span", {}, el("b", {}, lang(x)), D.tage[x].essen || mahlzeiten(x).length ? el("small", {}, [mahlzeiten(x).length ? "ca. " + kcalText(mahlzeiten(x)) : "", D.tage[x].essen].filter(Boolean).join(" · ")) : null), el("span", {}, D.tage[x].ok.length + " von 7")))));
   v.append(el("label", { className: "feld" }, "Anderen Tag öffnen", datum()));
   zeige();
+}
+
+/* ---------- Mahlzeiten und Fotoanalyse ---------- */
+const kcalText = liste => zahl(Math.round(summe(liste.flatMap(m => m.teile)).kcal / 10) * 10) + " kcal";
+const naehrListe = s => el("dl", { className: "naehr" }, ...Object.entries(NAEHR).filter(([k]) => k != "kcal").map(([k, [n, e]]) => el("div", {}, el("dt", {}, n), el("dd", {}, zahl(k == "salz" ? s[k] : Math.round(s[k])) + " " + e))));
+function essen(d) {
+  const liste = mahlzeiten(d), s = summe(liste.flatMap(m => m.teile)), ziel = D.einst.kcal;
+  const wahl = el("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { const f = wahl.files[0]; wahl.value = ""; if (f) fotoBlatt(f, d); } });
+  return [el("h2", { className: "zwischen" }, "Gegessen und getrunken"),
+    liste.length ? el("div", { className: "bilanz" }, el("p", {}, el("b", {}, "ca. " + kcalText(liste)), ziel ? " von " + zahl(ziel) + " kcal Richtwert" : ""),
+      ziel ? el("progress", { max: ziel, value: Math.min(s.kcal, ziel), "aria-label": "Kalorien am Tag" }) : null, naehrListe(s)) : "",
+    liste.length ? el("div", { className: "liste" }, ...liste.map((m, i) => el("button", { className: "eintrag", onclick: () => mahlzeitBlatt(m, d, i) }, el("span", {}, el("b", {}, m.name), el("small", {}, m.zeit + " Uhr")), el("span", {}, kcalText([m]))))) : "",
+    el("button", { className: "haupt breit foto", onclick: () => schluessel ? wahl.click() : blatt("Fotoanalyse einrichten",
+      el("p", {}, "Eine KI schätzt Kalorien und Nährwerte aus deinem Foto. Dafür brauchst du einen eigenen API-Schlüssel von Anthropic. Jede Analyse kostet ein paar Cent."),
+      el("button", { className: "haupt breit abstand", onclick: () => { $("#blatt").close(); gehe("Einstellungen"); $("#ki").scrollIntoView(); } }, "Zu den Einstellungen")) }, svg(ikon("Kamera")), "Essen fotografieren"), wahl];
+}
+async function fotoBlatt(datei, d) {
+  let bild; try { bild = await verkleinern(datei); } catch (x) { return blatt("Foto", el("p", {}, x.message)); }
+  const notiz = el("input", { maxLength: 300, placeholder: "z. B. 200 g Nudeln, Soße mit Sahne", "aria-label": "Angaben zur Mahlzeit" });
+  const fehler = el("p", { className: "fehler", role: "alert" }), knopf = el("button", { className: "haupt breit abstand" }, "Analysieren");
+  let ab = null;
+  knopf.onclick = async () => {
+    ab = new AbortController(); const meins = ab; let zuLang = false;
+    const uhr = setTimeout(() => { zuLang = true; meins.abort(); }, 120000);
+    fehler.textContent = ""; knopf.disabled = notiz.disabled = true; knopf.textContent = "Wird analysiert …"; bild.classList.add("laeuft");
+    try { const e = await analysieren(bild, notiz.value.trim(), schluessel, meins.signal); if (!meins.signal.aborted) { ab = null; mahlzeitBlatt(e, d); } return; }
+    catch (x) { fehler.textContent = x instanceof FotoFehler ? x.message : zuLang ? "Das hat zu lange gedauert. Bitte noch einmal versuchen." : x.name == "AbortError" ? "" : "Die Analyse hat nicht geklappt. Bitte noch einmal versuchen."; }
+    finally { clearTimeout(uhr); knopf.disabled = notiz.disabled = false; knopf.textContent = "Noch einmal analysieren"; bild.classList.remove("laeuft"); }
+  };
+  blatt("Essen analysieren", bild, el("label", { className: "feld" }, "Weißt du Mengen oder Zutaten? (freiwillig)", notiz), fehler, knopf,
+    el("p", { className: "leise abstand" }, "Das Foto wird ohne Standortdaten an Anthropic gesendet und in der App nicht gespeichert."));
+  $("#blatt").addEventListener("close", () => ab?.abort(), { once: true });
+}
+// Ergebnis prüfen und korrigieren. Mit i: vorhandene Mahlzeit bearbeiten.
+function mahlzeitBlatt(m, d, i = -1) {
+  const name = el("input", { value: m.name, maxLength: 80 }), gesamt = el("div", { className: "bilanz" }), zeilen = el("div", { className: "liste" });
+  let teile = m.teile.map(t => ({ basis: t, jetzt: { ...t } }));
+  const fertig = el("button", { className: "haupt" }, i < 0 ? "Ins Tagebuch" : "Speichern");
+  const zeige = () => { const s = summe(teile.map(t => t.jetzt)); gesamt.replaceChildren(el("p", {}, el("b", {}, "ca. " + zahl(Math.round(s.kcal / 10) * 10) + " kcal")), naehrListe(s)); fertig.disabled = !teile.length; };
+  const baue = () => { zeilen.replaceChildren(...teile.map(t => {
+    const kcal = el("small", {}), setze = () => kcal.textContent = zahl(Math.round(t.jetzt.kcal)) + " kcal";
+    const g = el("input", { inputMode: "decimal", autocomplete: "off", value: String(t.jetzt.gramm).replace(".", ","), "aria-label": t.basis.name + " in Gramm", oninput: () => {
+      const n = +g.value.trim().replace(",", "."); if (!g.value.trim() || !(n >= 0 && n <= 5000)) return;
+      const f = t.basis.gramm ? n / t.basis.gramm : 1; t.jetzt = { name: t.basis.name, gramm: n, ...Object.fromEntries(Object.keys(NAEHR).map(k => [k, t.basis[k] * f])) }; setze(); zeige(); },
+      onblur: () => g.value = String(t.jetzt.gramm).replace(".", ",") });
+    setze();
+    return el("div", { className: "teil" }, el("span", {}, t.basis.name, kcal), el("span", { className: "mitEinheit" }, g, el("small", {}, "g")), el("button", { className: "zu", "aria-label": t.basis.name + " entfernen", onclick: () => { teile = teile.filter(x => x != t); baue(); } }, "×"));
+  })); zeige(); };
+  const sichere = fn => { const t = D.tage[d] ||= { essen: "", ok: [] }; t.mahlzeiten ||= []; fn(t.mahlzeiten); speichereTag(d); $("#blatt").close(); draw(true); };
+  fertig.onclick = () => {
+    const neu = { name: name.value.trim() || "Mahlzeit", zeit: m.zeit || new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }), teile: teilePruefen(teile.map(t => t.jetzt)) };
+    if (!neu.teile) return melden("Eine Menge ist zu groß. Bitte prüfen.");
+    sichere(l => i < 0 ? l.push(neu) : l.splice(i, 1, neu));
+  };
+  baue();
+  blatt(i < 0 ? "Stimmt das so?" : "Mahlzeit", ...(i < 0 ? [el("p", {}, "Das ist eine Schätzung, sie kann deutlich danebenliegen. Passe die Mengen an, wenn du es besser weißt."),
+      el("p", { className: "leise abstand" }, "Sicherheit: " + m.sicherheit + ". " + m.hinweis)] : []),
+    el("label", { className: "feld" }, "Name", name), gesamt, zeilen,
+    el("div", { className: "zwei" }, i < 0 ? el("button", { onclick: () => $("#blatt").close() }, "Verwerfen") : el("button", { onclick: () => sichere(l => l.splice(i, 1)) }, "Löschen"), fertig),
+    ...(i < 0 ? [el("p", { className: "leise abstand" }, "Kosten dieser Analyse: etwa " + (m.kosten * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " US-Cent")] : []));
+  if (i < 0) $("#blatt").onclick = null; // Tippen daneben soll eine bezahlte Auswertung nicht verwerfen
 }
 
 /* ---------- Verlauf ---------- */
@@ -241,17 +305,32 @@ function einstellungen(v) {
   const datei = el("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: () => { const f = datei.files[0]; datei.value = ""; if (f) importieren(f); } });
   v.append(
     el("label", { className: "feld" }, "Kalorienrichtwert am Tag", el("span", { className: "mitEinheit" }, kcal, el("small", {}, "kcal"))), fehler,
-    el("p", { className: "leise" }, "Freiwillig. Der Wert wird im Plan angezeigt, die Rezeptmengen ändert er nicht. Einen passenden Wert kennt deine Arztpraxis oder Ernährungsberatung."),
+    el("p", { className: "leise" }, "Freiwillig. Der Wert wird im Plan und im Tagebuch angezeigt, die Rezeptmengen ändert er nicht. Einen passenden Wert kennt deine Arztpraxis oder Ernährungsberatung."),
     el("div", { className: "feld" }, "Personen für Rezepte und Einkauf", el("div", { className: "stufen" },
       el("button", { "aria-label": "Eine Person weniger", onclick: () => pers(-1) }, "−"), anz, el("button", { "aria-label": "Eine Person mehr", onclick: () => pers(1) }, "+"))),
     el("div", { className: "feld" }, "Darstellung", el("div", { className: "drei", role: "group", "aria-label": "Darstellung" }, ...[["auto", "Automatisch"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, n]) =>
       el("button", { className: e.thema == k ? "an" : "", "aria-pressed": e.thema == k, onclick: () => { e.thema = k; save("einst"); thema(); draw(true); } }, n)))),
+    ...kiEinstellung(),
     el("h2", { className: "zwischen" }, "Sicherung"),
     el("p", {}, "Deine Einträge liegen nur auf diesem Gerät. Sichere sie ab und zu als Datei, zum Beispiel vor einem Handywechsel."),
     el("p", { className: "leise" }, e.sicherung ? "Letzte Sicherung: " + lang(e.sicherung) : "Noch keine Sicherung erstellt."),
     el("div", { className: "zwei" }, el("button", { className: "haupt", onclick: exportieren }, "Daten exportieren"), el("button", { onclick: () => datei.click() }, "Daten importieren")), datei,
-    el("p", { className: "leise" }, "Die Datei ist nicht verschlüsselt und enthält dein Tagebuch und deine Messwerte. Bewahre sie an einem sicheren Ort auf."),
+    el("p", { className: "leise" }, "Die Datei ist nicht verschlüsselt und enthält dein Tagebuch und deine Messwerte, aber nicht den API-Schlüssel. Bewahre sie an einem sicheren Ort auf."),
     el("p", { className: "version" }, `Ernährungskompass · Version ${HK_VERSION.nr} · ${HK_VERSION.datum}`, el("br"), "Ersetzt keine ärztliche Beratung."));
+}
+function kiEinstellung() {
+  const feld = el("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "sk-ant-…", "aria-label": "API-Schlüssel" }), stand = el("p", { className: "fehler", role: "alert" });
+  const setze = async w => { schluessel = w; await save("schluessel"); draw(true); };
+  const knopf = el("button", { className: "haupt breit", onclick: async () => {
+    const k = feld.value.trim(); stand.textContent = ""; if (!/^sk-ant-[\w-]{10,}$/.test(k)) { stand.textContent = "Ein API-Schlüssel beginnt mit „sk-ant-“."; return; }
+    knopf.disabled = true; knopf.textContent = "Wird geprüft …";
+    try { await schluesselPruefen(k); await setze(k); melden("Schlüssel gespeichert. Die Fotoanalyse ist bereit."); }
+    catch (x) { stand.textContent = x instanceof FotoFehler ? x.message : "Die Prüfung hat nicht geklappt. Bitte noch einmal versuchen."; knopf.disabled = false; knopf.textContent = "Schlüssel speichern"; } } }, "Schlüssel speichern");
+  return [el("h2", { className: "zwischen", id: "ki" }, "Fotoanalyse"),
+    el("p", {}, "Die KI Claude von Anthropic schätzt Nährwerte aus deinen Essensfotos. Dafür brauchst du einen eigenen API-Schlüssel mit Guthaben aus der Claude Console (platform.claude.com)."),
+    ...(schluessel ? [el("p", {}, el("b", {}, "Eingerichtet"), " mit Schlüssel …" + schluessel.slice(-4)), el("button", { className: "breit", onclick: () => setze(null) }, "Schlüssel entfernen")]
+      : [feld, stand, knopf]),
+    el("p", { className: "leise" }, "Gesendet werden nur das Foto und deine Angaben dazu, kein Tagebuch und keine Messwerte. Der Schlüssel bleibt auf diesem Gerät. Setze in der Console ein Ausgabenlimit.")];
 }
 async function exportieren() {
   const name = `ernaehrungskompass-backup-${heute()}.json`;
@@ -277,7 +356,9 @@ function pruefen(roh) {
   const tagOk = k => /^\d{4}-\d\d-\d\d$/.test(k) && !isNaN(mittag(k)) && alsText(mittag(k)) == k || schlecht("Die Sicherung ist beschädigt (Datum).");
   if (!obj(d.plan) || !obj(d.tage) || !obj(d.werte) || !obj(d.einst)) schlecht("Die Sicherung ist unvollständig.");
   n.plan = { meals: raster(d.plan.meals, 3, j => j ? H : F), snacks: raster(d.plan.snacks, 2, () => S), haben: texte(d.plan.haben), extra: texte(d.plan.extra) };
-  for (const [k, t] of Object.entries(d.tage)) { tagOk(k); if (!obj(t) || typeof t.essen != "string") schlecht("Die Sicherung ist beschädigt (Tagebuch)."); n.tage[k] = { essen: t.essen, ok: texte(t.ok).filter(c => CHK.includes(c)) }; }
+  for (const [k, t] of Object.entries(d.tage)) { tagOk(k); if (!obj(t) || typeof t.essen != "string") schlecht("Die Sicherung ist beschädigt (Tagebuch)."); n.tage[k] = { essen: t.essen, ok: texte(t.ok).filter(c => CHK.includes(c)) };
+    if (t.mahlzeiten !== undefined) n.tage[k].mahlzeiten = Array.isArray(t.mahlzeiten) ? t.mahlzeiten.map(m => { const teile = teilePruefen(m?.teile);
+      return teile && typeof m.name == "string" && /^\d\d:\d\d$/.test(m.zeit) ? { name: m.name.slice(0, 80), zeit: m.zeit, teile } : schlecht("Die Sicherung ist beschädigt (Mahlzeiten)."); }) : schlecht("Die Sicherung ist beschädigt (Mahlzeiten)."); }
   for (const [k, w] of Object.entries(d.werte)) { tagOk(k); if (!obj(w)) schlecht("Die Sicherung ist beschädigt (Messwerte)."); n.werte[k] = {};
     for (const f of Object.keys(WERTE)) if (w[f] !== undefined) { if (typeof w[f] != "number" || !(w[f] >= WERTE[f][2] && w[f] <= WERTE[f][3])) schlecht("Die Sicherung ist beschädigt (Messwerte)."); n.werte[k][f] = w[f]; } }
   const e = d.einst;
@@ -296,7 +377,7 @@ async function importieren(f) {
   const was = x => z(x.tage, "Tagebuchtag", "Tagebuchtage") + " und " + z(x.werte, "Tag mit Messwerten", "Tage mit Messwerten");
   fragen("Alle Daten ersetzen?", `In der Datei: ${was(n)}. Jetzt auf diesem Gerät: ${was(D)}. Der Import ersetzt alles, auch Plan, Einkaufsliste und Einstellungen.`, "Ersetzen", async () => {
     n.einst.sicherung = D.einst.sicherung;
-    try { await speicher.ersetzen([["plan", n.plan], ["einst", n.einst], ...Object.entries(n.tage).map(([k, w]) => ["tage/" + k, w]), ...Object.entries(n.werte).map(([k, w]) => ["werte/" + k, w])]); }
+    try { await speicher.ersetzen([["plan", n.plan], ["einst", n.einst], ...(schluessel ? [["schluessel", schluessel]] : []), ...Object.entries(n.tage).map(([k, w]) => ["tage/" + k, w]), ...Object.entries(n.werte).map(([k, w]) => ["werte/" + k, w])]); }
     catch { return melden("Import fehlgeschlagen. Deine bisherigen Daten sind unverändert."); }
     D = n; thema(); draw(); melden("Daten importiert.");
   });
@@ -320,7 +401,7 @@ document.addEventListener("visibilitychange", () => {
 async function start() {
   try {
     await speicher.oeffnen();
-    for (const [k, w] of await speicher.alles()) { const [art, key] = k.split("/"); if (key) D[art][key] = w; else Object.assign(D[art], w); }
+    for (const [k, w] of await speicher.alles()) { if (k == "schluessel") { schluessel = w; continue; } const [art, key] = k.split("/"); if (key) D[art][key] = w; else Object.assign(D[art], w); }
     navigator.storage?.persist?.().catch(() => {});
   } catch { bereit = false; }
   thema(); draw();
