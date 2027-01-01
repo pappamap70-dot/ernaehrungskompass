@@ -130,8 +130,8 @@ dialog .zwei{margin-top:22px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Mahlzeiten */
-.abstand{margin-top:14px}.foto{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:16px;min-height:60px;font-size:1.15rem}.foto .ikon{margin:0}
-main.tagebuch>.foto,main.einstellungen>.breit,main.einstellungen>input{width:calc(100% - 36px)}
+.abstand{margin-top:14px}.foto{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;font-size:1.1rem;padding-inline:10px}.fotoleiste{display:grid;grid-template-columns:1fr auto;gap:10px;padding:14px 0}.foto .ikon{margin:0}
+main.einstellungen>.breit,main.einstellungen>input{width:calc(100% - 36px)}
 .bilanz p b{font:700 1.7rem/1.1 Sansita,serif}.bilanz progress{background:var(--feld)}.bilanz progress::-webkit-progress-bar{background:var(--feld)}.bilanz progress::-webkit-progress-value{background:var(--gruen)}.bilanz progress::-moz-progress-bar{background:var(--gruen)}
 .naehr{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:12px;margin:14px 0}.naehr dt{color:var(--leise);font-size:.95rem}.naehr dd{margin:0;font-weight:600;font-size:1.1rem}
 dialog .bilanz{margin-top:22px}

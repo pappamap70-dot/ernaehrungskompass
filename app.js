@@ -92,6 +92,7 @@ function plan(v) {
           el("ul", {}, ...r[1].split("|").map(zerlegen).map(z => el("li", {}, el("b", {}, menge(z.n * D.einst.personen, z.u)), el("span", {}, z.name)))),
           el("p", {}, r[2]))));
   };
+  v.append(fotoLeiste(heute()));
   MZ.forEach((m, j) => v.append(gang(m, j ? H : F, p.meals[tag][j], n => p.meals[tag][j] = n)));
   p.snacks[tag].forEach((i, j) => v.append(gang("Snack " + (j + 1), S, i, n => p.snacks[tag][j] = n)));
 
@@ -167,7 +168,7 @@ function tagebuch(v) {
 
   const a = el("textarea", { value: D.tage[d]?.essen || "", placeholder: "Was war heute sonst noch?", "aria-label": "Notizen",
     oninput: () => { tagDa().essen = a.value; speichereTag(d); /* sofort, damit beim Schließen nichts verloren geht */ } });
-  v.append(woche, el("div", { className: "liste check" }, ...CHK.map((c, i) => haken([el("span", {}, c)], anVon(d)[i], an => schalte(i, an)))),
+  v.append(woche, fotoLeiste(d), el("div", { className: "liste check" }, ...CHK.map((c, i) => haken([el("span", {}, c)], anVon(d)[i], an => schalte(i, an)))),
     ...essen(d), el("h2", { className: "zwischen" }, "Notizen"), a);
   const l = Object.keys(D.tage).sort().reverse().slice(0, 7);
   if (l.length) v.append(el("h2", { className: "zwischen" }, "Letzte Einträge"), el("div", { className: "liste" }, ...l.map(x =>
@@ -181,14 +182,19 @@ const kcalText = liste => zahl(Math.round(summe(liste.flatMap(m => m.teile)).kca
 const naehrListe = s => el("dl", { className: "naehr" }, ...Object.entries(NAEHR).filter(([k]) => k != "kcal").map(([k, [n, e]]) => el("div", {}, el("dt", {}, n), el("dd", {}, zahl(k == "salz" ? s[k] : Math.round(s[k])) + " " + e))));
 function essen(d) {
   const liste = mahlzeiten(d), s = summe(liste.flatMap(m => m.teile)), ziel = D.einst.kcal;
-  const wahl = el("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { const f = wahl.files[0]; wahl.value = ""; if (f) fotoBlatt(f, d); } });
   return [el("h2", { className: "zwischen" }, "Gegessen und getrunken"),
     liste.length ? el("div", { className: "bilanz" }, el("p", {}, el("b", {}, "ca. " + kcalText(liste)), ziel ? " von " + zahl(ziel) + " kcal Richtwert" : ""),
       ziel ? el("progress", { max: ziel, value: Math.min(s.kcal, ziel), "aria-label": "Kalorien am Tag" }) : null, naehrListe(s)) : "",
-    liste.length ? el("div", { className: "liste" }, ...liste.map((m, i) => el("button", { className: "eintrag", onclick: () => mahlzeitBlatt(m, d, i) }, el("span", {}, el("b", {}, m.name), el("small", {}, m.zeit + " Uhr")), el("span", {}, kcalText([m]))))) : "",
-    el("button", { className: "haupt breit foto", onclick: () => schluessel ? wahl.click() : blatt("Fotoanalyse einrichten",
-      el("p", {}, "Eine KI schätzt Kalorien und Nährwerte aus deinem Foto. Dafür brauchst du einen eigenen API-Schlüssel von Anthropic. Jede Analyse kostet ein paar Cent."),
-      el("button", { className: "haupt breit abstand", onclick: () => { $("#blatt").close(); gehe("Einstellungen"); $("#ki").scrollIntoView(); } }, "Zu den Einstellungen")) }, svg(ikon("Kamera")), "Essen fotografieren"), wahl];
+    liste.length ? el("div", { className: "liste" }, ...liste.map((m, i) => el("button", { className: "eintrag", onclick: () => mahlzeitBlatt(m, d, i) }, el("span", {}, el("b", {}, m.name), el("small", {}, m.zeit + " Uhr")), el("span", {}, kcalText([m]))))) : ""];
+}
+// Kamera öffnet sich direkt, die Galerie ist für schon vorhandene Bilder.
+function fotoLeiste(d) {
+  const feld = kamera => { const w = el("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { const f = w.files[0]; w.value = ""; if (f) fotoBlatt(f, d); } }); if (kamera) w.setAttribute("capture", "environment"); return w; };
+  const kamera = feld(true), galerie = feld(false);
+  const start = w => () => schluessel ? w.click() : blatt("Fotoanalyse einrichten",
+    el("p", {}, "Eine KI schätzt Kalorien und Nährwerte aus deinem Foto. Dafür brauchst du einen eigenen API-Schlüssel von Anthropic. Jede Analyse kostet ein paar Cent."),
+    el("button", { className: "haupt breit abstand", onclick: () => { $("#blatt").close(); gehe("Einstellungen"); $("#ki").scrollIntoView(); } }, "Zu den Einstellungen"));
+  return el("div", { className: "fotoleiste" }, el("button", { className: "haupt foto", onclick: start(kamera) }, svg(ikon("Kamera")), "Essen fotografieren"), el("button", { onclick: start(galerie) }, "Galerie"), kamera, galerie);
 }
 async function fotoBlatt(datei, d) {
   let bild; try { bild = await verkleinern(datei); } catch (x) { return blatt("Foto", el("p", {}, x.message)); }
@@ -222,7 +228,8 @@ function mahlzeitBlatt(m, d, i = -1) {
     setze();
     return el("div", { className: "teil" }, el("span", {}, t.basis.name, kcal), el("span", { className: "mitEinheit" }, g, el("small", {}, "g")), el("button", { className: "zu", "aria-label": t.basis.name + " entfernen", onclick: () => { teile = teile.filter(x => x != t); baue(); } }, "×"));
   })); zeige(); };
-  const sichere = fn => { const t = D.tage[d] ||= { essen: "", ok: [] }; t.mahlzeiten ||= []; fn(t.mahlzeiten); speichereTag(d); $("#blatt").close(); draw(true); };
+  const sichere = fn => { const t = D.tage[d] ||= { essen: "", ok: [] }; t.mahlzeiten ||= []; fn(t.mahlzeiten); speichereTag(d); $("#blatt").close();
+    if (tab == "Tagebuch") draw(true); else { dat = d; gehe("Tagebuch"); } };
   fertig.onclick = () => {
     const neu = { name: name.value.trim() || "Mahlzeit", zeit: m.zeit || new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }), teile: teilePruefen(teile.map(t => t.jetzt)) };
     if (!neu.teile) return melden("Eine Menge ist zu groß. Bitte prüfen.");
