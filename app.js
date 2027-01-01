@@ -222,7 +222,7 @@ function trinken(d, mitWoche) {
   };
   box.append(krug, el("div", {}, el("h2", {}, "Trinken"), stand, spruch, weg),
     el("div", { className: "gefaesse" }, ...GEFAESSE.map(([n, ml]) => el("button", { "aria-label": `${n}, ${liter(ml)} eintragen`, onclick: () => aendere(l => l.length < 60 ? l.push(ml) : melden("Mehr Einträge passen nicht in einen Tag.")) }, el("b", {}, n), el("small", {}, liter(ml))))));
-  if (!D.einst.wecker) box.append(el("button", { className: "weg", onclick: () => { gehe("Einstellungen"); $("#wecker").scrollIntoView(); } }, "Ans Trinken erinnern lassen"));
+  if (!D.einst.wecker?.erstellt) box.append(el("button", { className: "weg", onclick: () => { gehe("Einstellungen"); $("#wecker").scrollIntoView(); } }, "Ans Trinken erinnern lassen"));
   if (mitWoche) box.append(woche, wochentext);
   trinkZeige = zeige; zeige(); return box;
 }
@@ -385,24 +385,43 @@ function trinkEinstellung() {
     el("p", { className: "leise" }, "Wasser, Tee, Schorle und Kaffee zählen, Alkohol nicht. Bei Herz- oder Nierenschwäche und bei Entwässerungstabletten gilt die Menge, die deine Arztpraxis nennt."), ...weckerEinstellung()];
 }
 // Eine Web-App kann keinen Wecker stellen. Deshalb übernimmt der Kalender des Handys: eine Datei mit täglichen Terminen samt Alarm.
-const STUNDEN = Array.from({ length: 13 }, (_, i) => i + 8);
-function kalenderDatei(stunden) {
-  const z = n => String(n).padStart(2, "0"), tag = heute().replaceAll("-", ""), jetzt = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
+const zeitOk = z => typeof z == "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(z), MAXZEITEN = 15;
+// Liefert gültige Erinnerungen oder null. Version 5 speicherte nur eine Liste voller Stunden.
+function weckerPruefen(w) {
+  if (Array.isArray(w)) w = { zeiten: w.map(h => String(h).padStart(2, "0") + ":00"), werktags: false, erstellt: true };
+  if (!w || !Array.isArray(w.zeiten) || w.zeiten.length > MAXZEITEN || !w.zeiten.every(zeitOk)) return null;
+  return { zeiten: [...new Set(w.zeiten)].sort(), werktags: w.werktags === true, erstellt: w.erstellt === true };
+}
+function kalenderDatei({ zeiten, werktags }) {
+  const jetzt = new Date().toISOString().replace(/[-:]|\.\d+/g, ""); let start = heute();
+  while (werktags && wochentag(start) > 4) start = plusTage(start, 1); // erster Termin muss zur Wiederholung passen
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ernaehrungskompass//Trinken//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-    ...stunden.flatMap(h => ["BEGIN:VEVENT", `UID:trinken-${z(h)}@ernaehrungskompass`, "DTSTAMP:" + jetzt, `DTSTART:${tag}T${z(h)}0000`, `DTEND:${tag}T${z(h)}0500`, "RRULE:FREQ=DAILY", "SUMMARY:Zeit für ein Glas Wasser", "TRANSP:TRANSPARENT",
-      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Zeit für ein Glas Wasser", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT"]), "END:VCALENDAR", ""].join("\r\n");
+    ...zeiten.flatMap(z => { const k = z.replace(":", ""); return ["BEGIN:VEVENT", `UID:trinken-${k}@ernaehrungskompass`, "DTSTAMP:" + jetzt, `DTSTART:${start.replaceAll("-", "")}T${k}00`, "DURATION:PT1M",
+      werktags ? "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" : "RRULE:FREQ=DAILY", "SUMMARY:Zeit für ein Glas Wasser", "TRANSP:TRANSPARENT",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Zeit für ein Glas Wasser", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT"]; }), "END:VCALENDAR", ""].join("\r\n");
 }
 function weckerEinstellung() {
-  let wahl = D.einst.wecker || [10, 13, 16];
-  const knopf = el("button", { className: "haupt breit", disabled: !wahl.length, onclick: () => {
-    D.einst.wecker = [...wahl]; save("einst"); laden(new File([kalenderDatei(wahl)], "trink-erinnerung.ics", { type: "text/calendar" }));
-    blatt("Noch ein Schritt", el("p", {}, "Öffne die Datei „trink-erinnerung.ics“ aus deinen Downloads und speichere die Termine im Kalender. Danach erinnert dich der Kalender jeden Tag, auch wenn diese App geschlossen ist."),
+  const w = D.einst.wecker ? kopie(D.einst.wecker) : { zeiten: ["10:00", "13:00", "16:00"], werktags: false, erstellt: false };
+  const sichere = () => { D.einst.wecker = weckerPruefen(w); save("einst"); };
+  const liste = el("div", { className: "zeiten" });
+  const mehr = el("button", { className: "breit", onclick: () => {
+    const [h, m] = (w.zeiten.at(-1) || "08:00").split(":"); let neu = Math.min(23, +h + 1) + ":" + m; neu = neu.padStart(5, "0");
+    w.zeiten.push(neu); sichere(); zeige(); liste.lastChild.querySelector("input").focus(); } }, "Uhrzeit hinzufügen");
+  const knopf = el("button", { className: "haupt breit", onclick: () => {
+    w.erstellt = true; w.zeiten = [...new Set(w.zeiten)].sort(); sichere(); zeige(); laden(new File([kalenderDatei(w)], "trink-erinnerung.ics", { type: "text/calendar" }));
+    blatt("Noch ein Schritt", el("p", {}, "Öffne die Datei „trink-erinnerung.ics“ aus deinen Downloads und speichere die Termine im Kalender. Danach erinnert dich der Kalender " + (w.werktags ? "von Montag bis Freitag" : "jeden Tag") + ", auch wenn diese App geschlossen ist."),
       el("p", { className: "leise abstand" }, "Kommt kein Ton, erlaube der Kalender-App in den Handy-Einstellungen Benachrichtigungen."));
   } }, "Für den Kalender erstellen");
-  return [el("div", { className: "feld", id: "wecker" }, "Ans Trinken erinnern (Uhrzeit)", el("div", { className: "stunden", role: "group", "aria-label": "Uhrzeiten" }, ...STUNDEN.map(h => {
-      const b = el("button", { "aria-label": h + " Uhr", onclick: () => { wahl = wahl.includes(h) ? wahl.filter(x => x != h) : [...wahl, h].sort((a, b) => a - b); zeige(); knopf.disabled = !wahl.length; } }, String(h));
-      const zeige = () => { b.className = wahl.includes(h) ? "an" : ""; b.setAttribute("aria-pressed", wahl.includes(h)); }; zeige(); return b; }))), knopf,
-    el("p", { className: "leise" }, "Eine Web-App darf keinen Wecker stellen, das übernimmt dein Kalender. Zum Ändern oder Abschalten lösche zuerst die alten Termine im Kalender.")];
+  const zeige = () => {
+    liste.replaceChildren(...w.zeiten.map((z, i) => {
+      const f = el("input", { type: "time", value: z, "aria-label": "Erinnerung " + (i + 1), onchange: () => { if (!zeitOk(f.value)) { f.value = w.zeiten[i]; return; } w.zeiten[i] = f.value; sichere(); } });
+      return el("div", {}, f, el("button", { className: "zu", "aria-label": z + " Uhr entfernen", onclick: () => { w.zeiten.splice(i, 1); sichere(); zeige(); } }, "×")); }));
+    knopf.disabled = !w.zeiten.length; mehr.disabled = w.zeiten.length >= MAXZEITEN;
+  };
+  zeige();
+  return [el("div", { className: "feld", id: "wecker" }, "Ans Trinken erinnern", liste), mehr,
+    haken([el("span", {}, "Nur Montag bis Freitag")], w.werktags, an => { w.werktags = an; sichere(); }), knopf,
+    el("p", { className: "leise" }, "Stelle zum Beispiel deine Pausenzeiten ein. Eine Web-App darf keinen Wecker stellen, das übernimmt dein Kalender. Nach einer Änderung lösche die alten Termine im Kalender und erstelle die Datei neu.")];
 }
 function kiEinstellung() {
   const feld = el("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "sk-ant-…", "aria-label": "API-Schlüssel" }), stand = el("p", { className: "fehler", role: "alert" });
@@ -454,7 +473,7 @@ function pruefen(roh) {
   const e = d.einst;
   if (Number.isInteger(e.kcal) && e.kcal >= 800 && e.kcal <= 6000) n.einst.kcal = e.kcal;
   if (Number.isInteger(e.trinkziel) && e.trinkziel >= TRINKZIEL.min && e.trinkziel <= TRINKZIEL.max) n.einst.trinkziel = e.trinkziel;
-  if (Array.isArray(e.wecker) && e.wecker.length && e.wecker.every(h => STUNDEN.includes(h))) n.einst.wecker = [...new Set(e.wecker)];
+  n.einst.wecker = weckerPruefen(e.wecker);
   if (Number.isInteger(e.personen) && e.personen >= 1 && e.personen <= 8) n.einst.personen = e.personen;
   if (["auto", "hell", "dunkel"].includes(e.thema)) n.einst.thema = e.thema;
   return n;
@@ -495,6 +514,7 @@ async function start() {
   try {
     await speicher.oeffnen();
     for (const [k, w] of await speicher.alles()) { if (k == "schluessel") { schluessel = w; continue; } const [art, key] = k.split("/"); if (key) D[art][key] = w; else Object.assign(D[art], w); }
+    D.einst.wecker = weckerPruefen(D.einst.wecker);
     navigator.storage?.persist?.().catch(() => {});
   } catch { bereit = false; }
   thema(); draw();
