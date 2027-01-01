@@ -1,0 +1,5 @@
+# Sicherungen enthalten Gesundheitswerte und gehören nie ins Repository
+*backup*
+*.bak
+Thumbs.db
+desktop.ini

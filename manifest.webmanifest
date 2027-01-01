@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Herzkompass",
+  "short_name": "Herzkompass",
+  "description": "Wochenplan, Einkaufsliste, Tagebuch und Verlauf für herzgesundes Essen",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c3f94",
+  "theme_color": "#1c3f94",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

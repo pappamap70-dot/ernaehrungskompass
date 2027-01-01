@@ -1,0 +1,10 @@
+# Herzkompass
+
+Ernährungs-App für das Handy: Wochenplan mit Rezepten und Snacks, Einkaufsliste, Tagebuch und Verlauf. Läuft offline, braucht kein Konto und sendet keine Einträge ins Internet.
+
+- **Daten:** Alle Einträge liegen in IndexedDB auf dem Gerät. Sichern und Übertragen über Einstellungen → Daten exportieren/importieren. Sicherungsdateien enthalten Gesundheitswerte und gehören nicht in dieses Repository.
+- **Lokal starten:** `python -m http.server 8137 --bind 127.0.0.1`, dann `http://localhost:8137` öffnen.
+- **Update veröffentlichen:** In `version.js` die Nummer um 1 erhöhen und das Datum anpassen. Neue Dateien zusätzlich in die Liste in `sw.js` eintragen.
+- **Schriften:** Sansita und Asap von Omnibus-Type, SIL Open Font License 1.1 (siehe `schrift/`).
+
+Die App ersetzt keine ärztliche Beratung.

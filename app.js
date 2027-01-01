@@ -1,0 +1,336 @@
+import { F, H, S, STD, SSTD, TAGE, MZ, CHK } from "./daten.js";
+import { motiv, rose, ikon } from "./bilder.js";
+import * as speicher from "./speicher.js";
+
+/* ---------- Helfer ---------- */
+const $ = s => document.querySelector(s);
+const el = (t, a = {}, ...k) => {
+  const e = document.createElement(t);
+  for (const [n, w] of Object.entries(a)) n.startsWith("aria-") || n == "role" ? e.setAttribute(n, w) : n == "data" ? Object.assign(e.dataset, w) : e[n] = w;
+  e.append(...k.filter(x => x != null)); return e;
+};
+const svg = (text, klasse) => el("span", { className: klasse || "", innerHTML: text }); // nur für eigene Zeichnungen, nie für Eingaben
+const alsText = d => d.toLocaleDateString("sv-SE");
+const heute = () => alsText(new Date());
+const mittag = d => new Date(d + "T12:00");
+const plusTage = (d, n) => { const x = mittag(d); x.setDate(x.getDate() + n); return alsText(x); };
+const wochentag = d => (mittag(d).getDay() + 6) % 7;
+const kurz = d => mittag(d).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+const lang = d => mittag(d).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+const zahl = n => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+const kopie = x => JSON.parse(JSON.stringify(x));
+
+/* ---------- Zustand ---------- */
+const leer = () => ({
+  plan: { meals: kopie(STD), snacks: kopie(SSTD), haben: [], extra: [] },
+  tage: {}, werte: {},
+  einst: { kcal: null, personen: 1, thema: "auto", sicherung: null }
+});
+let D = leer(), tab = "Plan", tag = wochentag(heute()), dat = heute(), letzterTag = heute(), bereit = true;
+
+let meldeZeit;
+function melden(text, knopf, fn) {
+  const m = $("#meldung"); clearTimeout(meldeZeit);
+  m.replaceChildren(el("span", {}, text), ...(knopf ? [el("button", { onclick: () => { m.replaceChildren(); fn(); } }, knopf)] : []));
+  if (!knopf) meldeZeit = setTimeout(() => m.replaceChildren(), 4000);
+}
+const leeresTagebuch = t => !t.essen.trim() && !t.ok.length;
+function save(art, key) {
+  if (!bereit) return;
+  const wert = key ? D[art][key] : D[art];
+  return speicher.setzen(key ? art + "/" + key : art, wert && kopie(wert))
+    .catch(() => melden("Speichern hat nicht geklappt. Ist der Gerätespeicher voll?"));
+}
+
+/* ---------- Dialog von unten ---------- */
+function blatt(titel, ...inhalt) {
+  const b = $("#blatt");
+  b.replaceChildren(el("div", { className: "blattkopf" }, el("h2", { id: "blatttitel" }, titel), el("button", { className: "zu", onclick: () => b.close(), "aria-label": "Schließen" }, "×")), ...inhalt);
+  b.setAttribute("aria-labelledby", "blatttitel");
+  b.onclick = e => { if (e.target == b) b.close(); };
+  b.showModal(); b.scrollTop = 0;
+}
+function fragen(titel, text, ja, fn) {
+  blatt(titel, el("p", {}, text), el("div", { className: "zwei" },
+    el("button", { onclick: () => $("#blatt").close() }, "Abbrechen"),
+    el("button", { className: "haupt", onclick: () => { $("#blatt").close(); fn(); } }, ja)));
+}
+function kopf(titel, unter, ...mehr) {
+  $("#kopf").replaceChildren(el("div", { className: "innen" },
+    el("div", { className: "kopfzeile" }, el("div", {}, el("h1", {}, titel), unter ? el("p", {}, unter) : null),
+      el("button", { className: "rad" + (tab == "Einstellungen" ? " an" : ""), "aria-label": "Einstellungen", onclick: () => gehe("Einstellungen") }, svg(ikon("Einstellungen")))),
+    ...mehr));
+}
+
+/* ---------- Mengen ---------- */
+const zerlegen = z => {
+  const x = z.match(/^([\d,]+) (g|ml|EL|TL|Stück|Scheiben?|Bund) (.+)$/);
+  return { n: parseFloat(x[1].replace(",", ".")), u: x[2] == "Scheiben" ? "Scheibe" : x[2], name: x[3] };
+};
+const menge = (n, u) => zahl(n) + " " + (u == "Scheibe" && n != 1 ? "Scheiben" : u);
+const portionen = n => n + (n > 1 ? " Portionen" : " Portion");
+
+/* ---------- Plan ---------- */
+function plan(v) {
+  const p = D.plan, ist = wochentag(heute());
+  kopf(TAGE[tag], tag == ist ? "Das gibt es heute" : "Das ist geplant",
+    el("div", { className: "tage", role: "group", "aria-label": "Wochentag" }, ...TAGE.map((t, i) =>
+      el("button", { className: (i == tag ? "an" : "") + (i == ist ? " ist" : ""), "aria-label": t + (i == ist ? ", heute" : ""), "aria-pressed": i == tag, onclick: () => { tag = i; draw(); } }, t.slice(0, 2)))));
+
+  const gang = (titel, liste, i, setze) => {
+    const r = liste[i];
+    return el("section", { className: "gang" },
+      svg(motiv(r[3]), "kachel"),
+      el("div", { className: "gangtext" }, el("h3", {}, titel), el("h2", {}, r[0]),
+        el("button", { className: "tausch", "aria-label": titel + " tauschen", onclick: () => blatt(titel + " tauschen", el("div", { className: "wahl" }, ...liste.map((x, n) =>
+          el("button", { className: n == i ? "an" : "", "aria-pressed": n == i, onclick: () => { setze(n); save("plan"); $("#blatt").close(); draw(true); } }, svg(motiv(x[3]), "mini"), el("span", {}, x[0]), n == i ? el("b", {}, "✓") : null)))) }, "Tauschen")),
+      el("details", {}, el("summary", {}, "Rezept"),
+        el("div", { className: "rezept" }, el("h4", {}, "Für " + portionen(D.einst.personen)),
+          el("ul", {}, ...r[1].split("|").map(zerlegen).map(z => el("li", {}, el("b", {}, menge(z.n * D.einst.personen, z.u)), el("span", {}, z.name)))),
+          el("p", {}, r[2]))));
+  };
+  MZ.forEach((m, j) => v.append(gang(m, j ? H : F, p.meals[tag][j], n => p.meals[tag][j] = n)));
+  p.snacks[tag].forEach((i, j) => v.append(gang("Snack " + (j + 1), S, i, n => p.snacks[tag][j] = n)));
+
+  v.append(el("aside", { className: "regel" }, el("h2", {}, "So füllst du den Teller"),
+    el("div", { className: "anteile", "aria-hidden": "true" }, el("span"), el("span"), el("span")),
+    el("p", {}, "Die Hälfte Gemüse, ein Viertel Eiweiß, ein Viertel Vollkorn oder Kartoffeln. Würze mit Kräutern statt Salz und trinke vor allem Wasser."),
+    D.einst.kcal ? el("p", {}, "Dein Richtwert: ", el("b", {}, zahl(D.einst.kcal) + " kcal am Tag"), ", verteilt auf 3 Mahlzeiten und 2 Snacks.")
+      : el("button", { onclick: () => gehe("Einstellungen") }, "Kalorienrichtwert eintragen")));
+}
+
+/* ---------- Einkauf ---------- */
+function zutaten() {
+  const m = {};
+  [...D.plan.meals.flatMap(d => d.map((i, j) => (j ? H : F)[i])), ...D.plan.snacks.flat().map(i => S[i])]
+    .forEach(r => r[1].split("|").map(zerlegen).forEach(z => { const k = z.name + "|" + z.u; m[k] = (m[k] || 0) + z.n; }));
+  return Object.entries(m).sort((a, b) => a[0].localeCompare(b[0], "de"))
+    .map(([k, n]) => { const [name, u] = k.split("|"); return { k, name, menge: menge(n * D.einst.personen, u) }; });
+}
+function haken(inhalt, an, fn, klasse = "") {
+  const c = el("input", { type: "checkbox", checked: an, onchange: () => fn(c.checked) });
+  return el("label", { className: "haken " + klasse }, c, ...inhalt);
+}
+function einkauf(v) {
+  const p = D.plan, liste = zutaten();
+  const stand = el("p"), balken = el("progress", { max: 1, "aria-label": "Eingekauft" });
+  const zeige = () => {
+    const alle = [...liste.map(z => z.k), ...p.extra.map(x => "+" + x)], n = alle.filter(k => p.haben.includes(k)).length;
+    stand.textContent = n == alle.length ? "Alles im Korb!" : n + " von " + alle.length + " im Korb"; balken.value = n / alle.length;
+  };
+  const um = k => an => { p.haben = p.haben.filter(x => x != k); if (an) p.haben.push(k); save("plan"); zeige(); };
+  kopf("Einkauf", "Ganze Woche, " + (D.einst.personen > 1 ? D.einst.personen + " Personen" : "1 Person"), el("div", { className: "korb" }, stand, balken));
+  v.append(el("div", { className: "liste" }, ...liste.map(z => haken([el("span", {}, z.name), el("b", {}, z.menge)], p.haben.includes(z.k), um(z.k)))));
+
+  const inp = el("input", { placeholder: "z. B. Spülmittel", maxLength: 80, "aria-label": "Eigener Artikel", enterKeyHint: "done" });
+  v.append(el("h2", { className: "zwischen" }, "Außerdem"),
+    p.extra.length ? el("div", { className: "liste" }, ...p.extra.map(k => el("div", { className: "extra" }, haken([el("span", {}, k)], p.haben.includes("+" + k), um("+" + k)),
+      el("button", { className: "zu", "aria-label": k + " entfernen", onclick: () => { p.extra = p.extra.filter(x => x != k); p.haben = p.haben.filter(x => x != "+" + k); save("plan"); draw(true); } }, "×")))) : "",
+    el("form", { className: "dazu", onsubmit: e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return;
+      if (p.extra.includes(t)) return melden("Steht schon auf der Liste."); p.extra.push(t); save("plan"); draw(true); $(".dazu input").focus(); } }, inp, el("button", { className: "haupt" }, "Dazu")),
+    el("button", { className: "breit", onclick: () => fragen("Neue Woche beginnen?", "Alle Haken und deine eigenen Artikel werden von der Liste entfernt. Der Wochenplan bleibt.", "Neue Woche", () => { p.haben = []; p.extra = []; save("plan"); draw(); }) }, "Neue Woche: Liste zurücksetzen"));
+  zeige();
+}
+
+/* ---------- Tagebuch ---------- */
+const SPRUCH = ["Ein Haken genügt für den Anfang.", "Der erste Schritt ist gemacht.", "Zwei geschafft, weiter so.", "Du bist auf Kurs.", "Mehr als die Hälfte. Stark!", "Das wird ein richtig guter Tag.", "Nur noch ein Blatt fehlt.", "Volle Rose. Großartig!"];
+const anVon = d => CHK.map(c => !!D.tage[d]?.ok.includes(c));
+function speichereTag(d) { if (D.tage[d] && leeresTagebuch(D.tage[d])) delete D.tage[d]; return save("tage", d); }
+
+function datum() {
+  return el("input", { type: "date", value: dat, max: heute(), "aria-label": "Datum", onchange: e => { const d = e.target.value; setzeDatum(d && d <= heute() ? d : heute()); } });
+}
+function setzeDatum(d) { dat = d; draw(true); }
+function datumsname(d) { return d == heute() ? "Heute" : d == plusTage(heute(), -1) ? "Gestern" : TAGE[wochentag(d)]; }
+
+function tagebuch(v) {
+  const d = dat, montag = plusTage(d, -wochentag(d)), tagDa = () => D.tage[d] ||= { essen: "", ok: [] };
+  const grosse = el("div", { className: "kompass" }), zaehler = el("p", { className: "zaehler" }), spruch = el("p", { className: "spruch", "aria-live": "polite" }), woche = el("div", { className: "woche" });
+  const zeige = () => {
+    const an = anVon(d), n = an.filter(Boolean).length;
+    grosse.querySelectorAll(".blatt").forEach((b, i) => b.classList.toggle("an", an[i]));
+    grosse.classList.toggle("voll", n == 7);
+    zaehler.replaceChildren(el("b", {}, String(n)), " von 7"); spruch.textContent = SPRUCH[n];
+    woche.replaceChildren(
+      el("button", { className: "pfeil", "aria-label": "Woche zurück", onclick: () => setzeDatum(plusTage(d, -7)) }, "‹"),
+      ...TAGE.map((t, i) => { const x = plusTage(montag, i), a = anVon(x);
+        return el("button", { className: x == d ? "an" : "", disabled: x > heute(), "aria-pressed": x == d, "aria-label": `${t} ${kurz(x)}, ${a.filter(Boolean).length} von 7`, onclick: () => setzeDatum(x) }, el("span", {}, t.slice(0, 2)), svg(rose(a, { klein: true }))); }),
+      el("button", { className: "pfeil", "aria-label": "Woche vor", disabled: plusTage(montag, 7) > heute(), onclick: () => { const z = plusTage(d, 7); setzeDatum(z > heute() ? heute() : z); } }, "›"));
+  };
+  const schalte = (i, an) => { const t = tagDa(), c = CHK[i]; t.ok = t.ok.filter(x => x != c); if (an) t.ok.push(c); speichereTag(d); zeige(); };
+  grosse.innerHTML = rose(anVon(d));
+  grosse.onclick = e => { const b = e.target.closest(".blatt"); if (b) v.querySelectorAll(".check input")[b.dataset.i].click(); };
+  kopf(datumsname(d), lang(d), el("div", { className: "kurs" }, grosse, el("div", {}, zaehler, spruch)));
+
+  const a = el("textarea", { value: D.tage[d]?.essen || "", placeholder: "Was hast du gegessen und getrunken?", "aria-label": "Gegessen und getrunken",
+    oninput: () => { tagDa().essen = a.value; speichereTag(d); /* sofort, damit beim Schließen nichts verloren geht */ } });
+  v.append(woche, el("div", { className: "liste check" }, ...CHK.map((c, i) => haken([el("span", {}, c)], anVon(d)[i], an => schalte(i, an)))),
+    el("h2", { className: "zwischen" }, "Gegessen und getrunken"), a);
+  const l = Object.keys(D.tage).sort().reverse().slice(0, 7);
+  if (l.length) v.append(el("h2", { className: "zwischen" }, "Letzte Einträge"), el("div", { className: "liste" }, ...l.map(x =>
+    el("button", { className: "eintrag", onclick: () => { setzeDatum(x); scrollTo(0, 0); } }, svg(rose(anVon(x), { klein: true })), el("span", {}, el("b", {}, lang(x)), D.tage[x].essen ? el("small", {}, D.tage[x].essen) : null), el("span", {}, D.tage[x].ok.length + " von 7")))));
+  v.append(el("label", { className: "feld" }, "Anderen Tag öffnen", datum()));
+  zeige();
+}
+
+/* ---------- Verlauf ---------- */
+const WERTE = { kg: ["Gewicht", "kg", 20, 400], bauch: ["Bauchumfang", "cm", 30, 300], sys: ["Blutdruck oben", "mmHg", 50, 300], dia: ["Blutdruck unten", "mmHg", 20, 200] };
+function kurve(titel, einheit, keys, namen) {
+  const ds = Object.keys(D.werte).sort().filter(d => keys.some(k => D.werte[d][k]));
+  const box = el("section", { className: "kurve" }, el("h2", {}, titel));
+  if (!ds.length) { box.append(el("p", { className: "leise" }, "Noch keine Werte. Die Kurve erscheint ab zwei Einträgen.")); return box; }
+  const wertText = d => keys.map(k => D.werte[d][k] ? zahl(D.werte[d][k]) : "–").join("/") + " " + einheit;
+  const ablesung = el("p", { className: "ablesung" }), zeige = d => ablesung.replaceChildren(el("b", {}, wertText(d)), " am " + lang(d));
+  zeige(ds.at(-1)); box.append(ablesung);
+  if (ds.length < 2) { box.append(el("p", { className: "leise" }, "Die Kurve erscheint ab zwei Einträgen.")); return box; }
+  const all = ds.flatMap(d => keys.map(k => D.werte[d][k]).filter(Boolean)), spanne = Math.max(...all) - Math.min(...all);
+  const s = [1, 2, 5, 10, 20, 50, 100].find(x => (spanne + 2) / x <= 4) || 100;
+  const lo = Math.floor((Math.min(...all) - s * .2) / s) * s, hi = Math.ceil((Math.max(...all) + s * .2) / s) * s;
+  const zeit = d => mittag(d).getTime(), t0 = zeit(ds[0]), sp = zeit(ds.at(-1)) - t0;
+  const X = d => 38 + (zeit(d) - t0) / sp * 288, Y = w => 158 - (w - lo) / (hi - lo) * 146;
+  let g = ""; for (let y = lo; y <= hi; y += s) g += `<path class="gitter" d="M38 ${Y(y)}H326"/><text x="30" y="${Y(y) + 4}" text-anchor="end">${y}</text>`;
+  g += `<text x="38" y="180">${kurz(ds[0])}</text><text x="326" y="180" text-anchor="end">${kurz(ds.at(-1))}</text><path class="lot" d="M0 12V158" visibility="hidden"/>`;
+  keys.forEach((k, i) => { const da = ds.filter(d => D.werte[d][k]);
+    g += `<polyline class="linie r${i}" points="${da.map(d => X(d) + "," + Y(D.werte[d][k])).join(" ")}"/>` + (da.length <= 20 ? da : da.slice(-1)).map(d => `<circle class="punkt r${i}" cx="${X(d)}" cy="${Y(D.werte[d][k])}" r="4"/>`).join(""); });
+  const bild = svg(`<svg viewBox="0 0 340 186" role="img" aria-label="Kurve ${titel}, Werte stehen in der Tabelle darunter">${g}</svg>`, "bild");
+  bild.onpointermove = bild.onpointerdown = e => { const r = bild.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 340;
+    const d = ds.reduce((a, b) => Math.abs(X(b) - x) < Math.abs(X(a) - x) ? b : a); zeige(d);
+    const l = bild.querySelector(".lot"); l.setAttribute("transform", `translate(${X(d)} 0)`); l.setAttribute("visibility", "visible"); };
+  bild.onpointerleave = () => { zeige(ds.at(-1)); bild.querySelector(".lot").setAttribute("visibility", "hidden"); };
+  if (namen) box.append(el("p", { className: "legende" }, ...namen.map((n, i) => el("span", { className: "r" + i }, n))));
+  box.append(bild, el("details", {}, el("summary", {}, "Alle Werte"), el("div", { className: "liste" }, ...[...ds].reverse().map(d =>
+    el("button", { className: "eintrag", onclick: () => { dat = d; draw(); } }, el("span", {}, lang(d)), el("b", {}, wertText(d)))))));
+  return box;
+}
+function verlauf(v) {
+  const w = D.werte[dat] || {}, felder = {};
+  kopf("Verlauf", "Kleine Schritte zählen");
+  const feld = k => { const [n, e] = WERTE[k]; felder[k] = el("input", { inputMode: "decimal", autocomplete: "off", value: w[k] ? String(w[k]).replace(".", ",") : "" }); return el("label", { className: "feld" }, n, el("span", { className: "mitEinheit" }, felder[k], el("small", {}, e))); };
+  const fehler = el("p", { className: "fehler", role: "alert" });
+  const speichern = e => {
+    e.preventDefault(); fehler.textContent = ""; const n = {};
+    for (const [k, [name, einheit, lo, hi]] of Object.entries(WERTE)) {
+      const t = felder[k].value.trim().replace(",", "."); if (!t) continue;
+      if (!/^\d+(\.\d+)?$/.test(t) || +t < lo || +t > hi) { fehler.textContent = `${name}: Bitte eine Zahl zwischen ${lo} und ${hi} ${einheit} eingeben.`; felder[k].focus(); return; }
+      n[k] = Math.round(+t * 10) / 10;
+    }
+    if (!n.sys != !n.dia) { fehler.textContent = "Bitte beide Blutdruckwerte eintragen, oben und unten."; felder[n.sys ? "dia" : "sys"].focus(); return; }
+    if (n.sys && n.sys <= n.dia) { fehler.textContent = "Der obere Blutdruckwert muss größer sein als der untere."; felder.sys.focus(); return; }
+    if (Object.keys(n).length) D.werte[dat] = n;
+    else if (D.werte[dat]) delete D.werte[dat]; else { fehler.textContent = "Bitte mindestens einen Wert eintragen."; return; }
+    Promise.resolve(save("werte", dat)).then(() => bereit && melden(Object.keys(n).length ? "Gespeichert." : "Eintrag gelöscht.")); draw(true);
+  };
+  v.append(el("form", { className: "messung", onsubmit: speichern, noValidate: true }, el("label", { className: "feld" }, "Tag", datum()),
+    el("div", { className: "zwei" }, feld("kg"), feld("bauch")), el("div", { className: "zwei" }, feld("sys"), feld("dia")), fehler,
+    el("button", { className: "haupt breit" }, "Werte speichern"),
+    el("p", { className: "leise" }, "Wiegen: einmal pro Woche, gleicher Tag, morgens. Blutdruck: nach 5 Minuten Ruhe.")));
+  if (w.sys >= 180 || w.dia >= 110) v.prepend(el("div", { className: "warnung", role: "alert" }, el("h2", {}, "Dieser Blutdruck ist sehr hoch"), el("p", {}, "Nach 5 Minuten Ruhe neu messen. Bleibt er so, heute noch ärztlich melden. Bei Brustschmerz, Atemnot, Seh- oder Sprachstörung sofort 112.")));
+  v.append(kurve("Gewicht", "kg", ["kg"]), kurve("Blutdruck", "mmHg", ["sys", "dia"], ["oben", "unten"]), kurve("Bauchumfang", "cm", ["bauch"]));
+}
+
+/* ---------- Einstellungen und Backup ---------- */
+function einstellungen(v) {
+  const e = D.einst; kopf("Einstellungen", "So passt die App zu dir");
+  const fehler = el("p", { className: "fehler", role: "alert" });
+  const kcal = el("input", { inputMode: "numeric", autocomplete: "off", value: e.kcal ?? "", onchange: () => {
+    const t = kcal.value.trim().replace(/[.\s]/g, ""); fehler.textContent = "";
+    if (t && !(/^\d+$/.test(t) && +t >= 800 && +t <= 6000)) { fehler.textContent = "Bitte eine Zahl zwischen 800 und 6.000 eingeben oder das Feld leer lassen."; return; }
+    e.kcal = t ? +t : null; kcal.value = t; save("einst"); melden(t ? "Richtwert gespeichert." : "Richtwert entfernt."); } });
+  const anz = el("output", {}, String(e.personen));
+  const pers = n => { e.personen = Math.min(8, Math.max(1, e.personen + n)); anz.textContent = e.personen; save("einst"); };
+  const datei = el("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: () => { const f = datei.files[0]; datei.value = ""; if (f) importieren(f); } });
+  v.append(
+    el("label", { className: "feld" }, "Kalorienrichtwert am Tag", el("span", { className: "mitEinheit" }, kcal, el("small", {}, "kcal"))), fehler,
+    el("p", { className: "leise" }, "Freiwillig. Der Wert wird im Plan angezeigt, die Rezeptmengen ändert er nicht. Einen passenden Wert kennt deine Arztpraxis oder Ernährungsberatung."),
+    el("div", { className: "feld" }, "Personen für Rezepte und Einkauf", el("div", { className: "stufen" },
+      el("button", { "aria-label": "Eine Person weniger", onclick: () => pers(-1) }, "−"), anz, el("button", { "aria-label": "Eine Person mehr", onclick: () => pers(1) }, "+"))),
+    el("div", { className: "feld" }, "Darstellung", el("div", { className: "drei", role: "group", "aria-label": "Darstellung" }, ...[["auto", "Automatisch"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, n]) =>
+      el("button", { className: e.thema == k ? "an" : "", "aria-pressed": e.thema == k, onclick: () => { e.thema = k; save("einst"); thema(); draw(true); } }, n)))),
+    el("h2", { className: "zwischen" }, "Sicherung"),
+    el("p", {}, "Deine Einträge liegen nur auf diesem Gerät. Sichere sie ab und zu als Datei, zum Beispiel vor einem Handywechsel."),
+    el("p", { className: "leise" }, e.sicherung ? "Letzte Sicherung: " + lang(e.sicherung) : "Noch keine Sicherung erstellt."),
+    el("div", { className: "zwei" }, el("button", { className: "haupt", onclick: exportieren }, "Daten exportieren"), el("button", { onclick: () => datei.click() }, "Daten importieren")), datei,
+    el("p", { className: "leise" }, "Die Datei ist nicht verschlüsselt und enthält dein Tagebuch und deine Messwerte. Bewahre sie an einem sicheren Ort auf."),
+    el("p", { className: "version" }, `Herzkompass · Version ${HK_VERSION.nr} · ${HK_VERSION.datum}`, el("br"), "Ersetzt keine ärztliche Beratung."));
+}
+async function exportieren() {
+  const name = `herzkompass-backup-${heute()}.json`;
+  const { sicherung, ...einst } = D.einst;
+  const text = JSON.stringify({ app: "herzkompass", format: 1, erstellt: new Date().toISOString(), daten: { ...D, einst } }, null, 1);
+  const f = new File([text], name, { type: "application/json" });
+  let geteilt = false;
+  if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); geteilt = true; } catch (x) { if (x.name == "AbortError") return; }
+  }
+  if (!geteilt) { const u = URL.createObjectURL(f), a = el("a", { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+  D.einst.sicherung = heute(); await save("einst"); if (tab == "Einstellungen") draw(true);
+  melden(geteilt ? "Sicherung weitergegeben." : "Sicherung erstellt. Sie liegt bei deinen Downloads.");
+}
+
+// Nimmt nur bekannte, gültige Felder an. Wirft einen Fehler, wenn die Datei nicht passt.
+function pruefen(roh) {
+  const schlecht = t => { throw new Error(t); }, obj = x => x && typeof x == "object" && !Array.isArray(x);
+  if (!obj(roh) || roh.app != "herzkompass" || !obj(roh.daten)) schlecht("Das ist keine Herzkompass-Sicherung.");
+  if (roh.format !== 1) schlecht("Die Sicherung stammt aus einer neueren App-Version. Bitte zuerst die App aktualisieren.");
+  const d = roh.daten, n = leer(), texte = x => Array.isArray(x) && x.every(t => typeof t == "string") ? [...new Set(x)] : schlecht("Die Sicherung ist beschädigt (Textliste).");
+  const raster = (x, breite, listen) => Array.isArray(x) && x.length == 7 && x.every(z => Array.isArray(z) && z.length == breite && z.every((i, j) => Number.isInteger(i) && i >= 0 && i < listen(j).length)) ? kopie(x) : schlecht("Die Sicherung ist beschädigt (Wochenplan).");
+  const tagOk = k => /^\d{4}-\d\d-\d\d$/.test(k) && !isNaN(mittag(k)) && alsText(mittag(k)) == k || schlecht("Die Sicherung ist beschädigt (Datum).");
+  if (!obj(d.plan) || !obj(d.tage) || !obj(d.werte) || !obj(d.einst)) schlecht("Die Sicherung ist unvollständig.");
+  n.plan = { meals: raster(d.plan.meals, 3, j => j ? H : F), snacks: raster(d.plan.snacks, 2, () => S), haben: texte(d.plan.haben), extra: texte(d.plan.extra) };
+  for (const [k, t] of Object.entries(d.tage)) { tagOk(k); if (!obj(t) || typeof t.essen != "string") schlecht("Die Sicherung ist beschädigt (Tagebuch)."); n.tage[k] = { essen: t.essen, ok: texte(t.ok).filter(c => CHK.includes(c)) }; }
+  for (const [k, w] of Object.entries(d.werte)) { tagOk(k); if (!obj(w)) schlecht("Die Sicherung ist beschädigt (Messwerte)."); n.werte[k] = {};
+    for (const f of Object.keys(WERTE)) if (w[f] !== undefined) { if (typeof w[f] != "number" || !(w[f] >= WERTE[f][2] && w[f] <= WERTE[f][3])) schlecht("Die Sicherung ist beschädigt (Messwerte)."); n.werte[k][f] = w[f]; } }
+  const e = d.einst;
+  if (Number.isInteger(e.kcal) && e.kcal >= 800 && e.kcal <= 6000) n.einst.kcal = e.kcal;
+  if (Number.isInteger(e.personen) && e.personen >= 1 && e.personen <= 8) n.einst.personen = e.personen;
+  if (["auto", "hell", "dunkel"].includes(e.thema)) n.einst.thema = e.thema;
+  return n;
+}
+async function importieren(f) {
+  let n;
+  try {
+    let roh; try { roh = JSON.parse(await f.text()); } catch { throw new Error("Die Datei ist nicht lesbar."); }
+    n = pruefen(roh);
+  } catch (x) { return blatt("Import nicht möglich", el("p", {}, x.message + " Deine bisherigen Daten sind unverändert.")); }
+  const z = (k, eins, viele) => { const a = Object.keys(k).length; return a + " " + (a == 1 ? eins : viele); };
+  const was = x => z(x.tage, "Tagebuchtag", "Tagebuchtage") + " und " + z(x.werte, "Tag mit Messwerten", "Tage mit Messwerten");
+  fragen("Alle Daten ersetzen?", `In der Datei: ${was(n)}. Jetzt auf diesem Gerät: ${was(D)}. Der Import ersetzt alles, auch Plan, Einkaufsliste und Einstellungen.`, "Ersetzen", async () => {
+    n.einst.sicherung = D.einst.sicherung;
+    try { await speicher.ersetzen([["plan", n.plan], ["einst", n.einst], ...Object.entries(n.tage).map(([k, w]) => ["tage/" + k, w]), ...Object.entries(n.werte).map(([k, w]) => ["werte/" + k, w])]); }
+    catch { return melden("Import fehlgeschlagen. Deine bisherigen Daten sind unverändert."); }
+    D = n; thema(); draw(); melden("Daten importiert.");
+  });
+}
+
+/* ---------- Rahmen ---------- */
+const SEITEN = { Plan: plan, Einkauf: einkauf, Tagebuch: tagebuch, Verlauf: verlauf, Einstellungen: einstellungen };
+const thema = () => document.documentElement.dataset.thema = D.einst.thema;
+function gehe(t) { tab = t; draw(); }
+function draw(bleiben) {
+  $("#nav").replaceChildren(...["Plan", "Einkauf", "Tagebuch", "Verlauf"].map(n => el("button", { className: n == tab ? "an" : "", ...(n == tab && { "aria-current": "page" }), onclick: () => gehe(n) }, svg(ikon(n)), n)));
+  const v = $("#inhalt"), y = scrollY; v.replaceChildren(); v.className = tab.toLowerCase(); SEITEN[tab](v); scrollTo(0, bleiben ? y : 0);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || heute() == letzterTag) return; // Nach Mitternacht geöffnet: auf den neuen Tag springen
+  if (dat == letzterTag) dat = heute();
+  if (tag == wochentag(letzterTag)) tag = wochentag(heute());
+  letzterTag = heute(); if (!$("#blatt").open) draw(true);
+});
+
+async function start() {
+  try {
+    await speicher.oeffnen();
+    for (const [k, w] of await speicher.alles()) { const [art, key] = k.split("/"); if (key) D[art][key] = w; else Object.assign(D[art], w); }
+    navigator.storage?.persist?.().catch(() => {});
+  } catch { bereit = false; }
+  thema(); draw();
+  if (!bereit) melden("Dieser Browser lässt kein Speichern zu (privater Modus?). Einträge gehen beim Schließen verloren.", "Verstanden", () => {});
+  if ("serviceWorker" in navigator) {
+    let neu = false; const hatte = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hatte && !neu) { neu = true; location.reload(); } });
+    const r = await navigator.serviceWorker.register("sw.js").catch(() => null); if (!r) return;
+    const anbieten = () => r.waiting && navigator.serviceWorker.controller && melden("Eine neue Version ist da.", "Jetzt laden", () => r.waiting?.postMessage("aktualisieren"));
+    anbieten(); r.addEventListener("updatefound", () => { const s = r.installing; s?.addEventListener("statechange", () => s.state == "installed" && anbieten()); });
+  }
+}
+start();
