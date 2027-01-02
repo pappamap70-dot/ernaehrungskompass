@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/karte">
+    <ImageView android:id="@+id/wasser" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wasser" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingLeft="13dp" android:paddingRight="13dp" android:paddingBottom="13dp" android:paddingTop="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+            <LinearLayout android:id="@+id/oeffnen" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:paddingLeft="5dp">
+                <TextView android:id="@+id/stand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/text" android:textSize="28sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" android:text="0,0 l"/>
+                <TextView android:id="@+id/hinweis" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/text" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="3dp" android:text="@string/widget_name"/>
+            </LinearLayout>
+            <ImageView android:id="@+id/weg" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" android:src="@drawable/zurueck" android:contentDescription="Letztes Getränk zurücknehmen"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="5dp">
+            <TextView android:id="@+id/glas" style="@style/Knopf" android:layout_width="0dp" android:layout_weight="1" android:text="+ Glas" android:contentDescription="Glas, 0,2 Liter eintragen"/>
+            <TextView android:id="@+id/becher" style="@style/Knopf" android:layout_width="0dp" android:layout_weight="1" android:layout_marginLeft="8dp" android:layout_marginRight="8dp" android:text="+ Becher" android:contentDescription="Becher, 0,3 Liter eintragen"/>
+            <TextView android:id="@+id/flasche" style="@style/Knopf" android:layout_width="0dp" android:layout_weight="1" android:text="+ Flasche" android:contentDescription="Flasche, 0,5 Liter eintragen"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

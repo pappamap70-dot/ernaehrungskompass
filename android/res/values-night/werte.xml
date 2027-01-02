@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="grund">#16202E</color><color name="karte">#223044</color><color name="text">#EAF0F7</color><color name="leise">#ADBCCD</color>
+    <color name="wasser">#39638F</color><color name="akzent">#93BBE4</color><color name="druck">#33FFFFFF</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">@color/grund</item><item name="android:colorAccent">@color/akzent</item></style>
+</resources>

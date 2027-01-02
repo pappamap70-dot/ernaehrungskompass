@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ernährungskompass</string>
+    <string name="widget_name">Trinken</string>
+    <string name="widget_text">Getränke eintragen und die nächste Erinnerung sehen</string>
+    <string name="start_url" translatable="false">https://pappamap70-dot.github.io/ernaehrungskompass/</string>
+    <color name="grund">#E3EBF3</color><color name="karte">#FFFDF9</color><color name="text">#22344B</color><color name="leise">#4D6078</color>
+    <color name="wasser">#9DBFE0</color><color name="akzent">#2F5F94</color><color name="druck">#3322344B</color><color name="symbol">#2F5F94</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/grund</item><item name="android:windowLightStatusBar">true</item><item name="android:windowLightNavigationBar">true</item><item name="android:colorAccent">@color/akzent</item></style>
+    <style name="Knopf">
+        <item name="android:background">@drawable/knopf</item><item name="android:textColor">@color/text</item><item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item><item name="android:gravity">center</item><item name="android:maxLines">1</item>
+        <item name="android:layout_height">48dp</item>
+    </style>
+</resources>

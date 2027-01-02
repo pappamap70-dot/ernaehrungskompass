@@ -28,6 +28,7 @@ const leer = () => ({
   tage: {}, werte: {},
   einst: { kcal: null, trinkziel: null, wecker: null, personen: 1, thema: "auto", sicherung: null }
 });
+const A = window.EKAndroid || null; // Brücke der Android-App (Ordner android), im Browser nicht vorhanden
 let schluessel = null; // API-Schlüssel, bewusst getrennt von D: kommt nie in die Sicherung
 let D = leer(), tab = "Heute", tag = wochentag(heute()), dat = heute(), letzterTag = heute(), bereit = true;
 
@@ -42,8 +43,37 @@ const leeresTagebuch = t => !t.essen.trim() && !t.ok.length && !t.mahlzeiten?.le
 function save(art, key) {
   if (!bereit) return;
   const wert = art == "schluessel" ? schluessel || undefined : key ? D[art][key] : D[art];
+  if (art == "tage" || art == "einst") androidStand();
   return speicher.setzen(key ? art + "/" + key : art, wert && kopie(wert))
     .catch(() => melden("Speichern hat nicht geklappt. Ist der Gerätespeicher voll?"));
+}
+
+/* ---------- Android-App: Widget und Erinnerungen ---------- */
+// Meldet der Android-App den heutigen Stand. uebernommen: so viele Schritte aus dem Widget sind jetzt hier gespeichert.
+function androidStand(uebernommen = 0) {
+  if (!A || !bereit) return;
+  const w = D.einst.wecker, tag = heute();
+  A.stand(JSON.stringify({ tag, liste: D.tage[tag]?.trinken || [], ziel: D.einst.trinkziel || 0, zeiten: w?.zeiten || [], werktags: !!w?.werktags, aktiv: !!w?.erstellt }), uebernommen);
+}
+// Übernimmt Getränke, die im Widget oder in der Erinnerung eingetragen wurden.
+async function androidAbgleich() {
+  if (!A || !bereit) return;
+  const schritte = JSON.parse(A.offen()), tage = new Set();
+  for (const { tag, ml } of schritte) {
+    const l = tagDa(tag).trinken ||= []; if (ml > 0) l.length < 60 && l.push(ml); else l.pop();
+    if (!l.length) delete D.tage[tag].trinken; tage.add(tag);
+  }
+  androidStand(schritte.length);
+  for (const t of tage) speichereTag(t);
+  if (tage.size && tab == "Heute") draw(true);
+}
+if (A) {
+  window.ekAbgleich = () => { androidAbgleich(); if (tab == "Einstellungen") document.dispatchEvent(new Event("ek-rechte")); };
+  window.ekZurueck = () => { // Zurück-Taste: erst das Blatt schließen, dann zur Startseite
+    if ($("#blatt").open) { $("#blatt").close(); return true; }
+    if (tab != "Heute" || dat != heute()) { dat = heute(); gehe("Heute"); return true; }
+    return false;
+  };
 }
 
 /* ---------- Dialog von unten ---------- */
@@ -415,13 +445,25 @@ function weckerEinstellung() {
     blatt("Noch ein Schritt", el("p", {}, "Öffne die Datei „trink-erinnerung.ics“ aus deinen Downloads und speichere die Termine im Kalender. Danach erinnert dich der Kalender " + (w.werktags ? "von Montag bis Freitag" : "jeden Tag") + ", auch wenn diese App geschlossen ist."),
       el("p", { className: "leise abstand" }, "Kommt kein Ton, erlaube der Kalender-App in den Handy-Einstellungen Benachrichtigungen."));
   } }, "Für den Kalender erstellen");
+  const rechte = el("div");
+  const zeigeRechte = () => { if (A) rechte.replaceChildren(w.erstellt && !A.darfMelden() ? el("button", { className: "haupt breit", onclick: () => A.erlauben() }, "Benachrichtigungen erlauben") : ""); };
+  if (A) document.addEventListener("ek-rechte", function f() { rechte.isConnected ? zeigeRechte() : document.removeEventListener("ek-rechte", f); });
   const zeige = () => {
+    zeigeRechte();
     liste.replaceChildren(...w.zeiten.map((z, i) => {
       const f = el("input", { type: "time", value: z, "aria-label": "Erinnerung " + (i + 1), onchange: () => { if (!zeitOk(f.value)) { f.value = w.zeiten[i]; return; } w.zeiten[i] = f.value; sichere(); } });
       return el("div", {}, f, el("button", { className: "zu", "aria-label": z + " Uhr entfernen", onclick: () => { w.zeiten.splice(i, 1); sichere(); zeige(); } }, "×")); }));
     knopf.disabled = !w.zeiten.length; mehr.disabled = w.zeiten.length >= MAXZEITEN;
   };
   zeige();
+  if (A) return [el("h2", { id: "wecker" }, "Ans Trinken erinnern"),
+    haken([el("span", {}, "Erinnerungen an")], w.erstellt, an => { w.erstellt = an; sichere(); zeigeRechte(); if (an && !A.darfMelden()) A.erlauben(); }), rechte,
+    liste, mehr, haken([el("span", {}, "Nur Montag bis Freitag")], w.werktags, an => { w.werktags = an; sichere(); }),
+    el("button", { className: "breit", onclick: () => { if (!A.darfMelden()) return A.erlauben(); A.probe(); melden("In einer Minute kommt eine Probe. Du kannst die App schließen."); } }, "Probe in einer Minute"),
+    el("p", { className: "leise" }, "Ist dein Trinkziel erreicht, bleibt es still. Kommt die Probe nicht oder zu spät, erlaube der App „Autostart“ und stelle den Akku auf „Keine Beschränkungen“."),
+    el("button", { className: "breit", onclick: () => A.appInfo() }, "App-Info des Handys öffnen"),
+    el("h2", { className: "abstand" }, "Widget"), el("p", {}, "Trage Getränke direkt auf dem Startbildschirm ein."),
+    el("button", { className: "breit", onclick: () => A.widget() || melden("Halte den Startbildschirm gedrückt und wähle Widgets, dann Ernährungskompass.") }, "Widget hinzufügen")];
   return [el("div", { className: "feld", id: "wecker" }, "Ans Trinken erinnern", liste), mehr,
     haken([el("span", {}, "Nur Montag bis Freitag")], w.werktags, an => { w.werktags = an; sichere(); }), knopf,
     el("p", { className: "leise" }, "Stelle zum Beispiel deine Pausenzeiten ein. Eine Web-App darf keinen Wecker stellen, das übernimmt dein Kalender. Nach einer Änderung lösche die alten Termine im Kalender und erstelle die Datei neu.")];
@@ -440,7 +482,7 @@ function kiEinstellung() {
       : [feld, stand, knopf]),
     el("p", { className: "leise" }, "Gesendet werden nur das Foto und deine Angaben dazu, kein Tagebuch und keine Messwerte. Der Schlüssel bleibt auf diesem Gerät. Setze in der Console ein Ausgabenlimit.")];
 }
-function laden(f) { const u = URL.createObjectURL(f), a = el("a", { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+async function laden(f) { if (A) return A.datei(f.name, f.type, await f.text()); const u = URL.createObjectURL(f), a = el("a", { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
 async function exportieren() {
   const name = `ernaehrungskompass-backup-${heute()}.json`;
   const { sicherung, ...einst } = D.einst;
@@ -452,7 +494,7 @@ async function exportieren() {
   }
   if (!geteilt) laden(f);
   D.einst.sicherung = heute(); await save("einst"); if (tab == "Einstellungen") draw(true);
-  melden(geteilt ? "Sicherung weitergegeben." : "Sicherung erstellt. Sie liegt bei deinen Downloads.");
+  if (!A) melden(geteilt ? "Sicherung weitergegeben." : "Sicherung erstellt. Sie liegt bei deinen Downloads.");
 }
 
 // Nimmt nur bekannte, gültige Felder an. Wirft einen Fehler, wenn die Datei nicht passt.
@@ -493,7 +535,7 @@ async function importieren(f) {
     n.einst.sicherung = D.einst.sicherung;
     try { await speicher.ersetzen([["plan", n.plan], ["einst", n.einst], ...(schluessel ? [["schluessel", schluessel]] : []), ...Object.entries(n.tage).map(([k, w]) => ["tage/" + k, w]), ...Object.entries(n.werte).map(([k, w]) => ["werte/" + k, w])]); }
     catch { return melden("Import fehlgeschlagen. Deine bisherigen Daten sind unverändert."); }
-    D = n; thema(); draw(); melden("Daten importiert.");
+    D = n; thema(); draw(); androidStand(); melden("Daten importiert.");
   });
 }
 
@@ -502,6 +544,7 @@ const SEITEN = { Heute: heuteSeite, Plan: plan, Einkauf: einkauf, Verlauf: verla
 const thema = () => {
   document.documentElement.dataset.thema = D.einst.thema;
   document.querySelectorAll("meta[name=theme-color]").forEach((m, i) => m.content = ["#e3ebf3", "#16202e"][D.einst.thema == "auto" ? i : +(D.einst.thema == "dunkel")]);
+  A?.farbe(D.einst.thema == "dunkel" || D.einst.thema == "auto" && matchMedia("(prefers-color-scheme:dark)").matches);
 };
 function gehe(t) { tab = t; draw(); }
 function draw(bleiben) {
@@ -531,7 +574,7 @@ async function start() {
     D.einst.wecker = weckerPruefen(D.einst.wecker);
     navigator.storage?.persist?.().catch(() => {});
   } catch { bereit = false; }
-  thema(); draw();
+  thema(); draw(); androidAbgleich();
   if (!bereit) melden("Dieser Browser lässt kein Speichern zu (privater Modus?). Einträge gehen beim Schließen verloren.", "Verstanden", () => {});
   if ("serviceWorker" in navigator) {
     let neu = false; const hatte = !!navigator.serviceWorker.controller;
